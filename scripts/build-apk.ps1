@@ -1,4 +1,5 @@
-# Builds the Android app (debug APK) from the current code.
+# Builds the Android app (signed release APK) from the current code.
+# Needs the signing key in %USERPROFILE%\ChessRepertoireSigning (see android\app\build.gradle).
 # Run from anywhere:  powershell -ExecutionPolicy Bypass -File C:\ChessRepertoire\scripts\build-apk.ps1
 # Result: C:\ChessRepertoire\apk\ChessRepertoire.apk  (send this file to the phone)
 
@@ -21,14 +22,14 @@ try {
     Write-Host '3/3 Building the APK...'
     Push-Location android
     try {
-        .\gradlew.bat assembleDebug --console=plain
+        .\gradlew.bat assembleRelease --console=plain
         if ($LASTEXITCODE -ne 0) { throw 'Android build failed' }
     } finally {
         Pop-Location
     }
 
     New-Item -ItemType Directory -Force apk | Out-Null
-    Copy-Item android\app\build\outputs\apk\debug\app-debug.apk apk\ChessRepertoire.apk -Force
+    Copy-Item android\app\build\outputs\apk\release\app-release.apk apk\ChessRepertoire.apk -Force
     $size = [math]::Round((Get-Item apk\ChessRepertoire.apk).Length / 1MB, 1)
     Write-Host "Done: $root\apk\ChessRepertoire.apk ($size MB)"
 } finally {

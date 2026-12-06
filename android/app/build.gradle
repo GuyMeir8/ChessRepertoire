@@ -22,9 +22,30 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Release signing key. Kept OUTSIDE the project (never committed), in
+    // %USERPROFILE%\ChessRepertoireSigning: chessrep-release.p12 plus
+    // keystore.properties (storeFile, storePassword, keyAlias, keyPassword).
+    // Every update must be signed with this same key, so back it up.
+    def signingDir = new File(System.getProperty('user.home'), 'ChessRepertoireSigning')
+    def signingProps = new File(signingDir, 'keystore.properties')
+    signingConfigs {
+        release {
+            if (signingProps.exists()) {
+                def p = new Properties()
+                signingProps.withInputStream { p.load(it) }
+                storeFile new File(signingDir, p.getProperty('storeFile'))
+                storePassword p.getProperty('storePassword')
+                keyAlias p.getProperty('keyAlias')
+                keyPassword p.getProperty('keyPassword')
+            }
+        }
+    }
     buildTypes {
         release {
-            minifyEnabled true
+            signingConfig signingConfigs.release
+            // Off: the native part of the app is tiny, and shrinking it risks
+            // removing code Capacitor needs at runtime.
+            minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -42,6 +63,15 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+// Fail clearly (instead of producing an unsigned APK) when building a release
+// without the signing key.
+gradle.taskGraph.whenReady { graph ->
+    def props = new File(new File(System.getProperty('user.home'), 'ChessRepertoireSigning'), 'keystore.properties')
+    if (graph.allTasks.any { it.name.contains('Release') } && !props.exists()) {
+        throw new GradleException("Release signing key not found: ${props}. See scripts/build-apk.ps1.")
+    }
+}
 
 try {
     def servicesJSON = file('google-services.json')
