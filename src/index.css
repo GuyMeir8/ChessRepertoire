@@ -521,3 +521,42 @@ button,
 .move {
   -webkit-tap-highlight-color: transparent;
 }
+
+/* Board coordinates: chessground places them with fixed pixel offsets meant
+   for lichess.org's layout, so here they spilled over the square edges.
+   Place each label inside its square instead: rank numbers in the top-left
+   corner of the edge squares, file letters in the bottom-right corner. */
+.board-wrap .cg-wrap coords {
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.9;
+}
+
+.board-wrap .cg-wrap coords.ranks {
+  left: 0;
+  top: 0;
+  width: 12.5%;
+  height: 100%;
+}
+
+.board-wrap .cg-wrap coords.ranks coord {
+  flex: 1 1 0;
+  transform: none;
+  padding: 2px 0 0 3px;
+}
+
+.board-wrap .cg-wrap coords.files {
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 12.5%;
+  text-transform: lowercase;
+}
+
+.board-wrap .cg-wrap coords.files coord {
+  flex: 1 1 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 0 3px 1px 0;
+}
