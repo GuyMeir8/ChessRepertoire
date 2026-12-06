@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import Dialog from './Dialog'
 import StartTrainingDialog from './StartTrainingDialog'
 import ImportFlow from './ImportFlow'
+import type { Incoming } from '../platform/incoming'
 import { exportBackup, exportPgnFile } from '../platform/exportActions'
 import { exportVerb } from '../platform/files'
 import { loadSettings } from '../model/settings'
@@ -22,6 +23,9 @@ interface Props {
   /** Go to the training screen (a session has been started or is being resumed). */
   onTrain: () => void
   onSettings: () => void
+  /** Something handed to the app to import; opens the Import dialog. */
+  incoming?: Incoming | null
+  onIncomingTaken?: () => void
 }
 
 type DialogState =
@@ -30,7 +34,7 @@ type DialogState =
   | { kind: 'train'; file: FileSummary; mode: TrainingMode }
   | { kind: 'rename'; file: FileSummary }
   | { kind: 'delete'; file: FileSummary }
-  | { kind: 'import' }
+  | { kind: 'import'; start?: Incoming }
   | null
 
 const COLOR_LABEL: Record<RepColor, string> = { white: 'White', black: 'Black', both: 'Both' }
@@ -44,12 +48,22 @@ function formatDate(ms: number): string {
   })
 }
 
-export default function FileList({ onOpen, onTrain, onSettings }: Props) {
+export default function FileList({ onOpen, onTrain, onSettings, incoming, onIncomingTaken }: Props) {
   const [files, setFiles] = useState<FileSummary[] | null>(null)
   const [dialog, setDialog] = useState<DialogState>(null)
   const [due, setDue] = useState<Record<string, number>>({})
   const [paused, setPaused] = useState<TrainingSession | null>(null)
   const [message, setMessage] = useState('')
+
+  /** Restarts the Import dialog when something new arrives while it is open. */
+  const [importRun, setImportRun] = useState(0)
+
+  useEffect(() => {
+    if (!incoming) return
+    setImportRun((n) => n + 1)
+    setDialog({ kind: 'import', start: incoming })
+    onIncomingTaken?.()
+  }, [incoming, onIncomingTaken])
 
   async function runExport(action: () => Promise<unknown>) {
     setDialog(null)
@@ -190,6 +204,8 @@ export default function FileList({ onOpen, onTrain, onSettings }: Props) {
 
       {dialog?.kind === 'import' && (
         <ImportFlow
+          key={importRun}
+          start={dialog.start}
           onClose={(changed) => {
             setDialog(null)
             if (changed) reload()

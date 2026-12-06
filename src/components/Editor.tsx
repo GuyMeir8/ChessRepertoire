@@ -8,6 +8,8 @@ import { Chess } from 'chess.js'
 import Dialog from './Dialog'
 import StartTrainingDialog from './StartTrainingDialog'
 import MoveTreeView from './MoveTreeView'
+import { exportBackup, exportPgnFile } from '../platform/exportActions'
+import { exportVerb } from '../platform/files'
 import { getFile, saveTree, type RepertoireFile } from '../model/db'
 import type { Brush } from '../model/shapes'
 import {
@@ -79,6 +81,8 @@ function EditorLoaded({
     initialNodeId && file.tree.nodes[initialNodeId] ? initialNodeId : file.tree.rootId,
   )
   const [showTrain, setShowTrain] = useState(false)
+  const [showMenu, setShowMenu] = useState(false)
+  const [menuError, setMenuError] = useState('')
   const [orientation, setOrientation] = useState<'white' | 'black'>(file.color === 'black' ? 'black' : 'white')
   const [tracking, setTracking] = useState(true)
   const [tombstones, setTombstones] = useState<Tombstone[]>(file.tombstones)
@@ -261,8 +265,11 @@ function EditorLoaded({
         </button>
         <label className={'track-toggle' + (tracking ? ' on' : '')}>
           <input type="checkbox" checked={tracking} onChange={(e) => changeTracking(e.target.checked)} />
-          Track moves {tracking ? 'ON' : 'OFF'}
+          Track<span className="wide-only"> moves</span> {tracking ? 'ON' : 'OFF'}
         </label>
+        <button onClick={() => setShowMenu(true)} aria-label="More actions" title="Flip board, export">
+          ⋯
+        </button>
       </header>
       <main className="app">
         <section className="board-column">
@@ -282,9 +289,6 @@ function EditorLoaded({
             <button onClick={goBack} title="Back (Left)">◀</button>
             <button onClick={goForward} title="Forward (Right)">▶</button>
             <button onClick={goEnd} title="End (Down)">⏭</button>
-            <button onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} title="Flip board">
-              ⇅
-            </button>
           </div>
         </section>
         <section className="side-panel">
@@ -334,6 +338,47 @@ function EditorLoaded({
           />
         </section>
       </main>
+      {showMenu && (
+        <Dialog title={file.name} onClose={() => setShowMenu(false)}>
+          <div className="menu-list">
+            <button
+              onClick={() => {
+                setOrientation((o) => (o === 'white' ? 'black' : 'white'))
+                setShowMenu(false)
+              }}
+            >
+              Flip board <span className="menu-help">See it from {orientation === 'white' ? 'Black' : 'White'}’s side (until you leave)</span>
+            </button>
+            {[
+              { label: `${exportVerb} as PGN`, help: 'For other chess apps, Lichess, or friends', run: () => exportPgnFile(file.fileId) },
+              { label: `${exportVerb} backup`, help: 'For your other devices; includes training progress', run: () => exportBackup([file.fileId]) },
+            ].map((item) => (
+              <button
+                key={item.label}
+                onClick={async () => {
+                  setShowMenu(false)
+                  setMenuError('')
+                  try {
+                    await item.run()
+                  } catch (e) {
+                    setMenuError(`Export failed: ${(e as Error).message || e}`)
+                  }
+                }}
+              >
+                {item.label} <span className="menu-help">{item.help}</span>
+              </button>
+            ))}
+          </div>
+        </Dialog>
+      )}
+      {menuError && (
+        <Dialog title="Export" onClose={() => setMenuError('')}>
+          <p className="notice">{menuError}</p>
+          <div className="dialog-buttons">
+            <button onClick={() => setMenuError('')}>Close</button>
+          </div>
+        </Dialog>
+      )}
       {questionEdit && (
         <QuestionDialog
           fen={current.fen}

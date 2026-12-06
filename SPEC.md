@@ -48,7 +48,7 @@ No cloud sync. Devices exchange files manually (see §7).
 - Create / rename / duplicate / delete repertoire files.
 - Metadata: color, description (file and per-variation), last modified time, device last edited on.
 - File list shows: name, color, number of positions, cards due today.
-- Board orientation follows the file's color (flippable manually). Flipping is rare, so it should eventually move from the main button row into a secondary menu to save screen space.
+- Board orientation follows the file's color. Flipping is rare, so it lives in the editor's ⋯ menu (with Share/Download as PGN and backup), not in the main button row; a flip lasts until the editor is left.
 
 ---
 
@@ -90,7 +90,9 @@ No cloud sync. Devices exchange files manually (see §7).
 - **End-of-session stats**: cards seen (each card counted once: a missed card that comes back again is not counted again, and getting it right then does not count as right first time), accuracy, failures list (clickable to open position), time spent (idle gaps over 5 minutes not counted), next due count (Review) or rounds completed (Drill).
 
 ### 5.4 Notifications (Android)
-- One daily local notification at a user-chosen time when cards are due ("23 positions due").
+- One daily local notification at a user-chosen time when cards are due ("23 positions to review", with a per-repertoire breakdown). Off by default; switching it on asks Android for permission.
+- Notifications must be scheduled ahead with fixed text, so the app plans the next 7 days from the review schedule (due cards plus the day's new-card allowance) and skips days with nothing due. It re-plans when the app starts, when it is left (e.g. after training), and when reminder or new-per-day settings change. If the app is not opened for a week, reminders stop until it is.
+- Inexact timing (may arrive a few minutes late) to avoid Android's extra "exact alarm" permission.
 
 ---
 
@@ -135,8 +137,9 @@ No cloud sync. Devices exchange files manually (see §7).
 - Android Share sheet (WhatsApp, Telegram, email…) for PGN text or backup file.
 - Desktop / browser: download file.
 - Import: "Import" on the main screen (pick a file or paste PGN). The content decides whether it is a backup or a PGN.
-- Later: open a backup or PGN straight from WhatsApp / Files ("Open with").
-- Later: import from a URL (e.g. GitHub raw link).
+- Android "Open with" and "Share to Chess Repertoire": a backup or PGN file, PGN text, or a link opens the Import dialog. (Files are offered for PGN, JSON, plain-text and untyped files, since file managers label .pgn inconsistently.)
+- Import from a link: a Lichess study (any study or chapter link imports the whole study, every chapter) or game, a GitHub file page (converted to the raw file), or any address serving a PGN/backup that allows apps to download it. The Lichess token is sent to Lichess only; private studies need a token with the "Read private studies" permission. Lichess refuses a token lacking that permission even for public studies, so the app retries without the token.
+- Games of other variants (Crazyhouse, Chess960…) in an imported PGN are skipped with a note.
 
 ---
 
@@ -144,8 +147,8 @@ No cloud sync. Devices exchange files manually (see §7).
 - Prior moves replayed before a card (0 … all)
 - Training order: Follow line / Random / Mixed
 - New positions per day (Review), default 20 per repertoire
-- Daily notification time (Android)
-- Lichess personal token (stored locally only; never exported; sent only to Lichess)
+- Daily reminder on/off and time (Android app only)
+- Lichess personal token (stored locally only; never exported; sent only to Lichess). Used by the explorer and for importing private studies.
 - Explorer: which Lichess games count — speeds (default blitz, rapid, classical) and rating groups (default 1800–2500+)
 - Device name (used in "last edited on")
 - Engine: number of lines (1–5, default 3) and search depth (16, 18, 20, 22, 26 or no limit; default 22)

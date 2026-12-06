@@ -6,16 +6,22 @@ import type { MergePreview } from '../model/merge'
 import { importPgn, type PgnImport } from '../model/pgn'
 import { countPositions } from '../model/tree'
 import { pickTextFile } from '../platform/files'
+import { fetchImportText } from '../import/url'
+import { loadLichessToken } from '../model/settings'
+import type { Incoming } from '../platform/incoming'
 
 interface Props {
   /** `changed`: something was imported, so the list should reload. */
   onClose: (changed: boolean) => void
   onOpen: (fileId: string) => void
+  /** Text or a link handed to the app (Android "Open with" / "Share to"). */
+  start?: Incoming
 }
 
 type Step =
   | { k: 'choose' }
   | { k: 'paste'; text: string }
+  | { k: 'link'; url: string; busy: boolean }
   | { k: 'error'; message: string }
   | { k: 'pgn'; result: PgnImport }
   | { k: 'pgnAdd'; plan: ImportPlan }
@@ -33,10 +39,26 @@ export function previewLines(p: MergePreview): string[] {
   return out
 }
 
-export default function ImportFlow({ onClose, onOpen }: Props) {
-  const [step, setStep] = useState<Step>({ k: 'choose' })
+export default function ImportFlow({ onClose, onOpen, start }: Props) {
+  const [step, setStep] = useState<Step>(start?.kind === 'link' ? { k: 'link', url: start.url, busy: true } : { k: 'choose' })
   const [changed, setChanged] = useState(false)
   const close = () => onClose(changed)
+
+  useEffect(() => {
+    if (start?.kind === 'text') handleText(start.text)
+    else if (start?.kind === 'link') importLink(start.url)
+    // Once, for what the dialog was opened with.
+  }, [])
+
+  async function importLink(url: string) {
+    setStep({ k: 'link', url, busy: true })
+    try {
+      const text = await fetchImportText(url, await loadLichessToken())
+      await handleText(text)
+    } catch (err) {
+      setStep({ k: 'error', message: (err as Error).message })
+    }
+  }
 
   async function handleText(text: string) {
     try {
@@ -117,6 +139,10 @@ export default function ImportFlow({ onClose, onOpen }: Props) {
             >
               Choose a file…
             </button>
+            <button onClick={() => setStep({ k: 'link', url: '', busy: false })}>
+              From a link…
+              <span className="menu-help">A Lichess study or game, or a file on the web</span>
+            </button>
             <button onClick={() => setStep({ k: 'paste', text: '' })}>Paste PGN text</button>
           </div>
           <div className="dialog-buttons">
@@ -141,6 +167,37 @@ export default function ImportFlow({ onClose, onOpen }: Props) {
               Next
             </button>
           </div>
+        </Dialog>
+      )
+
+    case 'link':
+      return (
+        <Dialog title="Import from a link" onClose={close}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              importLink(step.url)
+            }}
+          >
+            <input
+              className="link-input"
+              type="url"
+              autoFocus
+              value={step.url}
+              disabled={step.busy}
+              placeholder="https://lichess.org/study/…"
+              onChange={(e) => setStep({ k: 'link', url: e.target.value, busy: false })}
+            />
+            <p className="hint small">Private Lichess studies need your Lichess token (Settings) with the “Read private studies” permission.</p>
+            <div className="dialog-buttons">
+              <button type="button" onClick={() => setStep({ k: 'choose' })}>
+                Back
+              </button>
+              <button type="submit" className="primary" disabled={!step.url.trim() || step.busy}>
+                {step.busy ? 'Downloading…' : 'Next'}
+              </button>
+            </div>
+          </form>
         </Dialog>
       )
 

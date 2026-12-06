@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Editor from './components/Editor'
 import FileList from './components/FileList'
 import SettingsScreen from './components/SettingsScreen'
 import TrainingScreen from './components/TrainingScreen'
 import { requestPersistentStorage } from './model/db'
+import { startReminderUpkeep } from './platform/notifications'
+import { listenForIncoming, type Incoming } from './platform/incoming'
+import Dialog from './components/Dialog'
 
 type Screen =
   | { kind: 'list' }
@@ -31,10 +34,27 @@ function App() {
   const [screen, setScreen] = useState<Screen>(loadScreen)
   /** Bumped to start the training screen afresh (e.g. "Drill again"). */
   const [trainingRun, setTrainingRun] = useState(0)
+  /** A file or text handed to the app by Android, waiting for the Import dialog. */
+  const [incoming, setIncoming] = useState<Incoming | null>(null)
+  const [incomingError, setIncomingError] = useState('')
 
   useEffect(() => {
     requestPersistentStorage()
+    startReminderUpkeep()
+    listenForIncoming(
+      (item) => {
+        setIncoming(item)
+        // Importing happens on the repertoire list (training progress is kept).
+        setScreen({ kind: 'list' })
+      },
+      (message) => {
+        setIncomingError(message)
+        setScreen({ kind: 'list' })
+      },
+    )
   }, [])
+
+  const takeIncoming = useCallback(() => setIncoming(null), [])
 
   useEffect(() => {
     localStorage.setItem(SCREEN_KEY, JSON.stringify(screen))
@@ -67,7 +87,25 @@ function App() {
     case 'settings':
       return <SettingsScreen onBack={toList} />
     default:
-      return <FileList onOpen={(fileId) => setScreen({ kind: 'editor', fileId })} onTrain={toTraining} onSettings={() => setScreen({ kind: 'settings' })} />
+      return (
+        <>
+          <FileList
+            onOpen={(fileId) => setScreen({ kind: 'editor', fileId })}
+            onTrain={toTraining}
+            onSettings={() => setScreen({ kind: 'settings' })}
+            incoming={incoming}
+            onIncomingTaken={takeIncoming}
+          />
+          {incomingError && (
+            <Dialog title="Import" onClose={() => setIncomingError('')}>
+              <p className="notice">{incomingError}</p>
+              <div className="dialog-buttons">
+                <button onClick={() => setIncomingError('')}>Close</button>
+              </div>
+            </Dialog>
+          )}
+        </>
+      )
   }
 }
 

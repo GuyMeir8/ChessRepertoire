@@ -105,3 +105,21 @@ export async function dueSoon(fileId: string, cards: Card[], withinMs: number, n
     return rec !== undefined && dueTime(rec) <= until
   }).length
 }
+
+/**
+ * What Review would offer at a future time `at`, if nothing is reviewed until
+ * then: cards due by then plus the new cards allowed that day. (For reminders.)
+ */
+export async function reviewCountAt(fileId: string, cards: Card[], newPerDay: number, at: number, now = Date.now()): Promise<number> {
+  const records = await recordsFor(fileId)
+  let due = 0
+  let fresh = 0
+  for (const card of cards) {
+    const rec = records.get(card.cardId)
+    if (!rec) fresh++
+    else if (dueTime(rec) <= at) due++
+  }
+  const sameDay = startOfToday(at) === startOfToday(now)
+  const allowance = Math.max(0, newPerDay - (sameDay ? await newCardsReviewedToday(fileId, now) : 0))
+  return due + Math.min(allowance, fresh)
+}

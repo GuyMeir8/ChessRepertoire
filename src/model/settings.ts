@@ -19,6 +19,10 @@ export interface AppSettings {
   engineDepth: number
   /** Explorer: which Lichess games to count (speeds, rating groups). */
   explorer: ExplorerFilters
+  /** Daily reminder notification (Android app only). */
+  reminderOn: boolean
+  /** Reminder time, "HH:MM" (24-hour). */
+  reminderTime: string
 }
 
 export const DEFAULT_SETTINGS: Omit<AppSettings, 'deviceName'> = {
@@ -28,6 +32,8 @@ export const DEFAULT_SETTINGS: Omit<AppSettings, 'deviceName'> = {
   engineLines: 3,
   engineDepth: 22,
   explorer: DEFAULT_FILTERS,
+  reminderOn: false,
+  reminderTime: '08:00',
 }
 
 export async function loadSettings(): Promise<AppSettings> {

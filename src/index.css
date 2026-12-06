@@ -1160,3 +1160,28 @@ button,
   padding: 0.2rem 0;
   font-size: 0.85rem;
 }
+
+.link-input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+  background: #1e1f22;
+  border: 1px solid #44474e;
+  border-radius: 6px;
+  padding: 0.5rem;
+}
+
+/* Phone: give the file name room in the editor header. */
+@media (max-width: 500px) {
+  .wide-only {
+    display: none;
+  }
+  .editor-header {
+    gap: 0.5rem;
+    padding: 0.5rem 0.5rem 0;
+  }
+  .editor-title {
+    min-width: 4rem;
+  }
+}

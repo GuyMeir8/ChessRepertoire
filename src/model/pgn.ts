@@ -326,6 +326,11 @@ export function importPgn(text: string): PgnImport {
 
   games.forEach((game, index) => {
     const label = game.headers.Event && game.headers.Event !== '?' ? `“${game.headers.Event}”` : `game ${index + 1}`
+    const variant = game.headers.Variant
+    if (variant && !/^(standard|from position)$/i.test(variant)) {
+      warnings.push(`Skipped ${label}: it is ${variant}, not standard chess.`)
+      return
+    }
     const fen = game.headers.FEN
     if (fen && positionKey(fen) !== positionKey(START_FEN)) {
       warnings.push(`Skipped ${label}: it starts from a set-up position, which is not supported yet.`)

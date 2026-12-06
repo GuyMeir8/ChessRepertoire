@@ -3,7 +3,8 @@ import { loadLichessToken, loadSettings, saveLichessToken, saveSettings, type Ap
 import { clearExplorerCache, RATINGS, SPEEDS, type Speed } from '../explorer/lichess'
 import type { TrainingOrder } from '../model/training'
 import { exportBackup } from '../platform/exportActions'
-import { exportVerb } from '../platform/files'
+import { exportVerb, isNativeApp } from '../platform/files'
+import { askNotificationPermission, rescheduleReminders } from '../platform/notifications'
 
 interface Props {
   onBack: () => void
@@ -32,6 +33,7 @@ export default function SettingsScreen({ onBack }: Props) {
   const [token, setToken] = useState('')
   const [savedToken, setSavedToken] = useState('')
   const [showToken, setShowToken] = useState(false)
+  const [reminderMessage, setReminderMessage] = useState('')
 
   useEffect(() => {
     loadSettings().then(setSettings)
@@ -55,7 +57,22 @@ export default function SettingsScreen({ onBack }: Props) {
     if (!settings) return
     const next = { ...settings, ...changes }
     setSettings(next)
-    saveSettings(next)
+    const replan = 'reminderOn' in changes || 'reminderTime' in changes || 'newPerDay' in changes
+    saveSettings(next).then(() => {
+      if (replan) rescheduleReminders()
+    })
+  }
+
+  async function toggleReminder(on: boolean) {
+    setReminderMessage('')
+    if (on) {
+      const result = await askNotificationPermission()
+      if (result !== 'granted') {
+        setReminderMessage('Notifications are blocked for this app. Allow them in Android Settings → Apps → Chess Repertoire → Notifications, then try again.')
+        return
+      }
+    }
+    update({ reminderOn: on })
   }
 
   if (!settings) return null
@@ -113,6 +130,29 @@ export default function SettingsScreen({ onBack }: Props) {
       </section>
 
       <section className="setting">
+        <h2>Daily reminder</h2>
+        {isNativeApp ? (
+          <>
+            <p className="hint small">A notification at this time on days when positions are due, saying how many.</p>
+            <div className="segmented">
+              <button className={!settings.reminderOn ? 'selected' : ''} onClick={() => toggleReminder(false)}>
+                Off
+              </button>
+              <button className={settings.reminderOn ? 'selected' : ''} onClick={() => toggleReminder(true)}>
+                On
+              </button>
+            </div>
+            {settings.reminderOn && (
+              <input type="time" value={settings.reminderTime} onChange={(e) => e.target.value && update({ reminderTime: e.target.value })} />
+            )}
+            {reminderMessage && <p className="notice">{reminderMessage}</p>}
+          </>
+        ) : (
+          <p className="hint small">Reminders work in the Android app.</p>
+        )}
+      </section>
+
+      <section className="setting">
         <h2>Device name</h2>
         <p className="hint small">Shown as “edited on …” in the repertoire list.</p>
         <input value={settings.deviceName} onChange={(e) => update({ deviceName: e.target.value })} maxLength={40} />
@@ -148,11 +188,12 @@ export default function SettingsScreen({ onBack }: Props) {
       </section>
 
       <section className="setting">
-        <h2>Lichess explorer</h2>
+        <h2>Lichess</h2>
         <p className="hint small">
-          The Masters database works without this. The Lichess games database needs your personal Lichess token: on
-          lichess.org go to lichess.org/account/oauth/token, create a token (no permissions need ticking) and paste it
-          here. It stays on this device and is only ever sent to Lichess; it is not included in backups.
+          The Masters explorer works without this. The Lichess games explorer needs your personal Lichess token: on
+          lichess.org go to lichess.org/account/oauth/token, create a token and paste it here. Tick “Read private
+          studies” if you want to import your private studies from a link; nothing else needs ticking. It stays on this
+          device and is only ever sent to Lichess; it is not included in backups.
         </p>
         <div className="token-row">
           <input

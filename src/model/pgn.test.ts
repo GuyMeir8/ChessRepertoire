@@ -103,6 +103,12 @@ describe('importPgn', () => {
     expect(r.warnings[1]).toContain('set-up position')
   })
 
+  it('skips games of other variants', () => {
+    const r = importPgn('[Event "Z"]\n[Variant "Crazyhouse"]\n\n1. e4 d5 *\n\n[Event "S"]\n[Variant "Standard"]\n\n1. d4 *')
+    expect(lines(r.tree)).toEqual(['d4'])
+    expect(r.warnings[0]).toContain('Crazyhouse')
+  })
+
   it('accepts castling written with zeros and move numbers glued to moves', () => {
     const r = importPgn('1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.0-0 *')
     expect(lines(r.tree)).toEqual(['e4 e5 Nf3 Nc6 Bc4 Bc5 O-O'])
