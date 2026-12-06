@@ -3,6 +3,7 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { newId } from './id'
 import { countPositions, createTree, savedPart, type MoveTree, type Tombstone } from './tree'
+import type { FsrsCard } from './srs'
 
 export type { Tombstone }
 
@@ -26,15 +27,46 @@ interface Setting {
   value: unknown
 }
 
+/** Training state of one card on this device (SPEC §2). Kept apart from the tree. */
+export interface CardRecord {
+  cardId: string
+  fileId: string
+  /** ts-fsrs card: stability, difficulty, dueAt, reps, lapses, ... */
+  fsrs: FsrsCard
+}
+
+/** One graded answer (Review mode only; Drill does not affect scheduling). */
+export interface ReviewRecord {
+  id?: number
+  cardId: string
+  fileId: string
+  at: number
+  /** 1 = Again (wrong), 3 = Good (right). */
+  rating: number
+  /** Card was new before this review (for the new-cards-per-day limit). */
+  wasNew: boolean
+  /** ts-fsrs review log entry. */
+  log: unknown
+}
+
 class RepertoireDB extends Dexie {
   repertoires!: EntityTable<RepertoireFile, 'fileId'>
   settings!: EntityTable<Setting, 'key'>
+  cards!: EntityTable<CardRecord, 'cardId'>
+  reviews!: EntityTable<ReviewRecord, 'id'>
 
   constructor() {
     super('chess-repertoire')
     this.version(1).stores({
       repertoires: 'fileId, modifiedAt',
       settings: 'key',
+    })
+    // Version 2: training state (Phase 2).
+    this.version(2).stores({
+      repertoires: 'fileId, modifiedAt',
+      settings: 'key',
+      cards: 'cardId, fileId',
+      reviews: '++id, cardId, fileId, at',
     })
   }
 }
@@ -55,9 +87,17 @@ export async function requestPersistentStorage(): Promise<void> {
 
 // ---- Settings ----
 
-async function getSetting<T>(key: string, fallback: T): Promise<T> {
+export async function getSetting<T>(key: string, fallback: T): Promise<T> {
   const row = await db.settings.get(key)
   return row ? (row.value as T) : fallback
+}
+
+export async function putSetting(key: string, value: unknown): Promise<void> {
+  await db.settings.put({ key, value })
+}
+
+export async function deleteSetting(key: string): Promise<void> {
+  await db.settings.delete(key)
 }
 
 /** Device name for "last edited on". Editable in Settings later (SPEC §8). */
@@ -136,8 +176,13 @@ export async function duplicateFile(fileId: string): Promise<string> {
   return copy.fileId
 }
 
+/** Deletes the file and its training history on this device. */
 export async function deleteFile(fileId: string): Promise<void> {
-  await db.repertoires.delete(fileId)
+  await db.transaction('rw', db.repertoires, db.cards, db.reviews, async () => {
+    await db.repertoires.delete(fileId)
+    await db.cards.where('fileId').equals(fileId).delete()
+    await db.reviews.where('fileId').equals(fileId).delete()
+  })
 }
 
 /**

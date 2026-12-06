@@ -1,0 +1,183 @@
+// Training session logic (SPEC §5): what to ask next and how answers change
+// the queue. Pure functions, no storage or UI, so it can be tested.
+
+import { newId } from './id'
+import { positionKey, subtreeIds, type MoveTree } from './tree'
+import type { MoveCard } from './cards'
+
+export type TrainingMode = 'review' | 'drill'
+export type TrainingOrder = 'follow' | 'random' | 'mixed'
+
+/** Chance of following the line in "mixed" order. */
+export const MIXED_FOLLOW_CHANCE = 0.6
+
+export interface SessionStats {
+  /** Cards asked (each time a card comes up counts once). */
+  asked: number
+  /** Asked cards answered correctly on the first try. */
+  firstTryCorrect: number
+  /** Cards failed at least once (cardIds, no duplicates). */
+  failed: string[]
+}
+
+export interface TrainingSession {
+  id: string
+  fileId: string
+  mode: TrainingMode
+  /** Train only below this node; null = whole file. */
+  scopeNodeId: string | null
+  /** Cards still to ask, next first. */
+  queue: string[]
+  /** Review: cards already put back once after a failure. */
+  requeued: string[]
+  /** Drill: current round, starting at 1. */
+  round: number
+  startedAt: number
+  /** Time actually spent training (ms), excluding time away. */
+  activeMs: number
+  stats: SessionStats
+  /** The position being asked (persisted so a session resumes where it was). */
+  current: { cardId: string; nodeId: string } | null
+}
+
+export type Rng = () => number
+
+function shuffle<T>(items: T[], rng: Rng): T[] {
+  const a = [...items]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
+}
+
+function pick<T>(items: T[], rng: Rng): T {
+  return items[Math.floor(rng() * items.length)]
+}
+
+/**
+ * Start a session.
+ * Review: `queueCardIds` is the due list in order (from the scheduler).
+ * Drill: all cards in scope, shuffled.
+ */
+export function createSession(
+  fileId: string,
+  mode: TrainingMode,
+  scopeNodeId: string | null,
+  queueCardIds: string[],
+  rng: Rng = Math.random,
+  now = Date.now(),
+): TrainingSession {
+  return {
+    id: newId(),
+    fileId,
+    mode,
+    scopeNodeId,
+    queue: mode === 'drill' ? shuffle(queueCardIds, rng) : [...queueCardIds],
+    requeued: [],
+    round: 1,
+    startedAt: now,
+    activeMs: 0,
+    stats: { asked: 0, firstTryCorrect: 0, failed: [] },
+    current: null,
+  }
+}
+
+export interface NextCard {
+  cardId: string
+  nodeId: string
+  /**
+   * True when continuing the line just played: the board is already in
+   * place and only the opponent's reply (if any) needs to be shown.
+   */
+  followed: boolean
+}
+
+interface NextContext {
+  tree: MoveTree
+  cards: Map<string, MoveCard>
+  order: TrainingOrder
+  rng?: Rng
+}
+
+/**
+ * Choose the next card. `afterNodeId` is the node reached by the move just
+ * played (for following the line); leave it out at the start.
+ */
+export function chooseNext(session: TrainingSession, ctx: NextContext, afterNodeId?: string): NextCard | null {
+  const rng = ctx.rng ?? Math.random
+  if (session.queue.length === 0) return null
+  const queued = new Set(session.queue)
+  const scope = session.scopeNodeId ? new Set(subtreeIds(ctx.tree, session.scopeNodeId)) : null
+
+  const wantsFollow =
+    afterNodeId !== undefined && (ctx.order === 'follow' || (ctx.order === 'mixed' && rng() < MIXED_FOLLOW_CHANCE))
+
+  if (wantsFollow) {
+    const after = ctx.tree.nodes[afterNodeId]
+    // The next position to answer is either right here (Both repertoires) or
+    // after one opponent reply.
+    const candidates = [after, ...after.children.map((id) => ctx.tree.nodes[id])].filter((n) => {
+      const cardId = `${session.fileId}|${positionKey(n.fen)}`
+      return queued.has(cardId) && (!scope || scope.has(n.id))
+    })
+    const here = candidates.find((n) => n.id === after.id)
+    const next = here ?? (candidates.length ? pick(candidates, rng) : undefined)
+    if (next) return { cardId: `${session.fileId}|${positionKey(next.fen)}`, nodeId: next.id, followed: true }
+  }
+
+  const cardId = session.queue[0]
+  const card = ctx.cards.get(cardId)
+  if (!card) return null
+  const nodeChoices = card.nodeIds.filter((id) => !scope || scope.has(id))
+  const nodeId = nodeChoices.length ? pick(nodeChoices, rng) : card.nodeIds[0]
+  return { cardId, nodeId, followed: false }
+}
+
+/** Mark a card as being asked now. */
+export function startCard(session: TrainingSession, next: NextCard): TrainingSession {
+  return { ...session, current: { cardId: next.cardId, nodeId: next.nodeId } }
+}
+
+/**
+ * Record the first answer to the current card (retries after a wrong answer
+ * are not recorded). `allCardIds` refills the queue for a new Drill round.
+ */
+export function recordAnswer(
+  session: TrainingSession,
+  cardId: string,
+  correct: boolean,
+  allCardIds: string[],
+  rng: Rng = Math.random,
+): TrainingSession {
+  const stats: SessionStats = {
+    asked: session.stats.asked + 1,
+    firstTryCorrect: session.stats.firstTryCorrect + (correct ? 1 : 0),
+    failed: correct || session.stats.failed.includes(cardId) ? session.stats.failed : [...session.stats.failed, cardId],
+  }
+  let queue = session.queue.filter((id) => id !== cardId)
+  let requeued = session.requeued
+  let round = session.round
+
+  if (session.mode === 'drill') {
+    // Wrong: stays in the queue, asked again later this round.
+    if (!correct) queue.push(cardId)
+    if (queue.length === 0) {
+      round += 1
+      queue = shuffle(allCardIds, rng)
+      // Avoid asking the same card twice in a row across rounds.
+      if (queue.length > 1 && queue[0] === cardId) queue.push(queue.shift()!)
+    }
+  } else if (!correct && !requeued.includes(cardId)) {
+    // Review: a failed card comes back once at the end of the session.
+    queue.push(cardId)
+    requeued = [...requeued, cardId]
+  }
+
+  return { ...session, stats, queue, requeued, round }
+}
+
+/** Review sessions end when the queue is empty; Drill runs until stopped. */
+export function isFinished(session: TrainingSession): boolean {
+  return session.queue.length === 0
+}
