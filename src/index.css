@@ -1,8 +1,10 @@
 :root {
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  color-scheme: light dark;
+  color-scheme: dark;
   color: #e6e6e6;
   background: #1e1f22;
+  --panel: #2b2d31;
+  --accent: #5b8def;
 }
 
 * {
@@ -14,6 +16,147 @@ body {
   min-height: 100vh;
 }
 
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid #44474e;
+  border-radius: 6px;
+  padding: 0.4rem 0.8rem;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #383a40;
+}
+
+/* Layout: board and panel side by side on wide screens, stacked on phones. */
 .app {
-  padding: 1.5rem;
+  display: flex;
+  gap: 1.5rem;
+  padding: 1rem;
+  align-items: flex-start;
+}
+
+.board-column {
+  flex: 0 0 auto;
+  width: min(80vh, 60vw);
+}
+
+.side-panel {
+  flex: 1;
+  min-width: 0;
+}
+
+.side-panel h1 {
+  margin: 0 0 1rem;
+  font-size: 1.3rem;
+}
+
+@media (max-width: 800px) {
+  .app {
+    flex-direction: column;
+    padding: 0.5rem;
+    gap: 0.75rem;
+  }
+  .board-column {
+    width: 100%;
+  }
+  .side-panel h1 {
+    display: none;
+  }
+}
+
+/* Board: chessground fills a square container. */
+.board-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.board {
+  width: 100%;
+  height: 100%;
+}
+
+.controls {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+
+.controls button {
+  flex: 1;
+  font-size: 1.1rem;
+}
+
+/* Promotion picker overlays the board. */
+.promotion {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.promotion-choices {
+  display: flex;
+  gap: 0.5rem;
+  background: var(--panel);
+  padding: 0.5rem;
+  border-radius: 8px;
+}
+
+.promotion-choices button {
+  width: 4.5rem;
+  height: 4.5rem;
+  padding: 0;
+  position: relative;
+}
+
+/* Override chessground's board sizing (each piece = 1/8 of the board). */
+.promotion-choices.cg-wrap piece {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: none;
+  background-size: cover;
+}
+
+/* Move tree panel. */
+.move-tree {
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 0.75rem;
+  line-height: 1.8;
+  min-height: 6rem;
+}
+
+.move {
+  cursor: pointer;
+  padding: 0.1rem 0.3rem;
+  border-radius: 4px;
+  margin-right: 0.15rem;
+  white-space: nowrap;
+}
+
+.move:hover {
+  background: #383a40;
+}
+
+.move.current {
+  background: var(--accent);
+  color: white;
+}
+
+.variation {
+  color: #a0a4ab;
+  margin: 0 0.2rem;
+}
+
+.hint {
+  color: #a0a4ab;
 }
