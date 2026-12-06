@@ -1,11 +1,16 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useRef, type PointerEvent, type ReactNode } from 'react'
 import type { MoveNode, MoveTree } from '../model/tree'
 
 interface Props {
   tree: MoveTree
   currentId: string
   onSelect: (nodeId: string) => void
+  /** Tap-and-hold or right-click on a move: open its options. */
+  onMenu?: (nodeId: string) => void
 }
+
+/** How long a press must last to count as tap-and-hold. */
+const HOLD_MS = 500
 
 /** Put a space between items so long lines can wrap between moves. */
 function spaced(items: ReactNode[]): ReactNode[] {
@@ -23,7 +28,47 @@ function spaced(items: ReactNode[]): ReactNode[] {
  * Explored (unsaved) moves are shown in grey italics; also-acceptable
  * alternatives get a ✓.
  */
-export default function MoveTreeView({ tree, currentId, onSelect }: Props) {
+export default function MoveTreeView({ tree, currentId, onSelect, onMenu }: Props) {
+  // Tap-and-hold: a timer started on press, cancelled by release or by
+  // moving the finger (scrolling).
+  const hold = useRef<{ timer: number; x: number; y: number; fired: boolean } | null>(null)
+
+  function cancelHold() {
+    if (hold.current) clearTimeout(hold.current.timer)
+  }
+
+  function pressProps(nodeId: string) {
+    if (!onMenu) return { onClick: () => onSelect(nodeId) }
+    return {
+      onPointerDown: (e: PointerEvent) => {
+        if (e.button !== 0) return
+        cancelHold()
+        const state = { x: e.clientX, y: e.clientY, fired: false, timer: 0 }
+        state.timer = window.setTimeout(() => {
+          state.fired = true
+          onMenu(nodeId)
+        }, HOLD_MS)
+        hold.current = state
+      },
+      onPointerMove: (e: PointerEvent) => {
+        const h = hold.current
+        if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 10) cancelHold()
+      },
+      onPointerUp: cancelHold,
+      onPointerCancel: cancelHold,
+      onClick: () => {
+        // The release after a hold is not also a tap.
+        if (hold.current?.fired) return
+        onSelect(nodeId)
+      },
+      onContextMenu: (e: { preventDefault: () => void }) => {
+        e.preventDefault()
+        cancelHold()
+        onMenu(nodeId)
+      },
+    }
+  }
+
   function moveLabel(node: MoveNode, forceNumber: boolean): string {
     const moveNo = Math.ceil(node.ply / 2)
     const isWhite = node.ply % 2 === 1
@@ -37,7 +82,7 @@ export default function MoveTreeView({ tree, currentId, onSelect }: Props) {
     if (node.explored) classes.push('explored')
     if (!isMain && node.alsoAcceptable) classes.push('alt')
     return (
-      <span key={node.id} className={classes.join(' ')} onClick={() => onSelect(node.id)}>
+      <span key={node.id} className={classes.join(' ')} {...pressProps(node.id)}>
         {moveLabel(node, forceNumber)}
         {!isMain && node.alsoAcceptable && <span className="alt-mark" title="Also acceptable">✓</span>}
         {node.questions?.length ? (
@@ -54,7 +99,7 @@ export default function MoveTreeView({ tree, currentId, onSelect }: Props) {
     const out = [renderMove(node, forceNumber, isMain)]
     if (node.comment) {
       out.push(
-        <span key={'c' + node.id} className="comment" onClick={() => onSelect(node.id)}>
+        <span key={'c' + node.id} className="comment" {...pressProps(node.id)}>
           {node.comment}
         </span>,
       )

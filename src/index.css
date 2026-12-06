@@ -1185,3 +1185,55 @@ button,
     min-width: 4rem;
   }
 }
+
+/* Engine + explorer: one block, switches side by side, panels in the order switched on. */
+.analysis-block {
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 0.6rem 0.7rem;
+  margin: 0.75rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.analysis-toggles {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.analysis-toggles button {
+  flex: 1;
+}
+
+.analysis-toggles button.selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+
+.analysis-block .engine-panel,
+.analysis-block .explorer-panel {
+  background: none;
+  border-radius: 0;
+  margin: 0;
+  padding: 0.6rem 0 0;
+  border-top: 1px solid #3a3d43;
+}
+
+.panel-label {
+  font-weight: 600;
+  color: #a7abb2;
+}
+
+.tree-hint {
+  margin: 0.3rem 0 0;
+}
+
+/* Holding a move opens its options; don't select text or show the phone's copy menu. */
+.move-tree {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}

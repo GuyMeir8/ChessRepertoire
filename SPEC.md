@@ -54,16 +54,16 @@ No cloud sync. Devices exchange files manually (see §7).
 
 ## 4. Board, Move Tree & Exploration
 
-- Make moves on the board; move tree panel shows variations (main line + sidelines), clickable for navigation.
+- Make moves on the board; move tree panel shows variations (main line + sidelines), clickable for navigation. Layout under the board: navigation buttons, move tree, analysis block (engine/explorer), then comment/drawing/questions.
 - **Track Moves toggle**:
   - ON: moves played are added to the repertoire.
   - OFF: free exploration; nothing is saved.
   - Saved repertoire moves and unsaved explored moves are visually distinct.
-- Edit: delete a move (and everything after it), promote a variation to main line, mark a move as an also-acceptable alternative.
+- Edit: delete a move (and everything after it), promote a variation to main line, mark a move as an also-acceptable alternative, add a question. These are in a menu opened by holding a move in the tree (right-click on a computer), so they take no space; a hint under the tree says so. While on unsaved moves, a visible "Save line" button stays under the tree (it is also in the menu).
 - Annotations per move: text comment, arrows, highlighted squares.
-- Bottom panel tabs: **Engine** (toggle; eval bar, best lines) and **Explorer** (move frequencies, W/D/L %, masters games; requires internet + token).
-  - Engine (built): Stockfish 19 "lite" single-threaded WebAssembly build (about 1.9 MB, no special server headers needed, so it also runs in the Android app). Shown above the move list: on/off switch (remembered), evaluation, depth, eval bar, best lines in chess notation, and a pale blue arrow for the best move. Tapping a line plays its first move (added to the repertoire if Track Moves is on). Not shown during training. The engine files are copied from `node_modules` into `public/stockfish` by `scripts/copy-engine.mjs` before every dev/build run (not stored in git).
-  - Explorer (built): Lichess opening explorer at `explorer.lichess.org`, below the move list: on/off switch and Masters / Lichess choice (both remembered), opening name (ECO + name), and for each move: games, share of games, white/draw/black bar, and a ✓ if it is already in the repertoire. The 8 most played moves are listed, with "Show all". Tapping a move plays it (added to the repertoire if Track Moves is on). Answers are cached for the session; requests wait 300 ms while stepping through moves and are one at a time. The **Masters** database works without a token; the **Lichess** games database requires the user's personal Lichess token (verified 2026-12-06: it answers 401 without one). Errors (no token, token refused, offline, rate limited) are explained in plain words.
+- **Analysis block** below the move tree: Engine and Explorer on/off buttons side by side; the switched-on panels appear beneath them in the order they were switched on (remembered).
+  - Engine (built): Stockfish 19 "lite" single-threaded WebAssembly build (about 1.9 MB, no special server headers needed, so it also runs in the Android app). Shows evaluation, depth, eval bar, best lines in chess notation, and a pale blue arrow for the best move. Tapping a line plays its first move (added to the repertoire if Track Moves is on). Not shown during training. The engine files are copied from `node_modules` into `public/stockfish` by `scripts/copy-engine.mjs` before every dev/build run (not stored in git).
+  - Explorer (built): Lichess opening explorer at `explorer.lichess.org`: Masters / Lichess choice (remembered), opening name (ECO + name), and for each move: games, share of games, white/draw/black bar, and a ✓ if it is already in the repertoire. The 8 most played moves are listed, with "Show all". Tapping a move plays it (added to the repertoire if Track Moves is on). Answers are cached for the session; requests wait 300 ms while stepping through moves and are one at a time. The **Masters** database works without a token; the **Lichess** games database requires the user's personal Lichess token (verified 2026-12-06: it answers 401 without one). Errors (no token, token refused, offline, rate limited) are explained in plain words.
 
 ---
 

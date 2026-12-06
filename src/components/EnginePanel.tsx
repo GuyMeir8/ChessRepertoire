@@ -6,16 +6,14 @@ import { loadSettings, type AppSettings } from '../model/settings'
 
 interface Props {
   fen: string
-  on: boolean
-  onToggle: (on: boolean) => void
   /** Play a move from an engine line (UCI). */
   onPlay: (uci: string) => void
   /** The engine's current best move (for an arrow on the board), or null. */
   onBestMove: (uci: string | null) => void
 }
 
-/** Stockfish evaluation and best lines for the position on the board (SPEC §4). */
-export default function EnginePanel({ fen, on, onToggle, onPlay, onBestMove }: Props) {
+/** Stockfish evaluation and best lines for the position on the board (SPEC §4). Analyses while shown. */
+export default function EnginePanel({ fen, onPlay, onBestMove }: Props) {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
   const [error, setError] = useState('')
@@ -34,10 +32,10 @@ export default function EnginePanel({ fen, on, onToggle, onPlay, onBestMove }: P
     return ''
   }, [fen])
 
-  // Analyse whenever the position changes while the engine is on.
+  // Analyse whenever the position changes.
   useEffect(() => {
     setAnalysis(null)
-    if (!on || !settings || gameOver) return
+    if (!settings || gameOver) return
     const engine = getEngine()
     engine
       .analyze({
@@ -49,15 +47,12 @@ export default function EnginePanel({ fen, on, onToggle, onPlay, onBestMove }: P
         },
       })
       .catch(() => setError(engine.failed ?? 'The engine could not be started.'))
-  }, [fen, on, settings, gameOver])
+  }, [fen, settings, gameOver])
 
   // Stop thinking when switched off or when leaving the editor.
-  useEffect(() => {
-    if (!on) getEngine().stop()
-    return () => getEngine().stop()
-  }, [on])
+  useEffect(() => () => getEngine().stop(), [])
 
-  const best = on && analysis?.lines[0]?.pv[0]
+  const best = analysis?.lines[0]?.pv[0]
   useEffect(() => {
     onBestMove(best || null)
   }, [best, onBestMove])
@@ -67,39 +62,33 @@ export default function EnginePanel({ fen, on, onToggle, onPlay, onBestMove }: P
   return (
     <div className="engine-panel">
       <div className="engine-header">
-        <button className={on ? 'selected' : ''} onClick={() => onToggle(!on)} title="Stockfish analysis of this position">
-          Engine {on ? 'ON' : 'OFF'}
-        </button>
-        {on && top && <span className="engine-eval">{formatScore(top.score)}</span>}
-        {on && analysis && (
+        <span className="panel-label">Stockfish</span>
+        {top && <span className="engine-eval">{formatScore(top.score)}</span>}
+        {analysis && (
           <span className="hint small">
             depth {analysis.depth}
             {analysis.done ? '' : '…'}
           </span>
         )}
       </div>
-      {on && (
-        <>
-          <div className="eval-bar" title="White’s share">
-            <div className="eval-white" style={{ width: `${(top ? whiteShare(top.score) : 0.5) * 100}%` }} />
-          </div>
-          {error ? (
-            <p className="notice">{error}</p>
-          ) : gameOver ? (
-            <p className="hint small">{gameOver}</p>
-          ) : !analysis || analysis.lines.length === 0 ? (
-            <p className="hint small">Thinking…</p>
-          ) : (
-            <div className="engine-lines">
-              {analysis.lines.map((l) => (
-                <button key={l.rank} className="engine-line" onClick={() => onPlay(l.pv[0])} title="Play the first move of this line">
-                  <span className="engine-score">{formatScore(l.score)}</span>
-                  <span className="engine-moves">{pvToSan(fen, l.pv).text}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </>
+      <div className="eval-bar" title="White’s share">
+        <div className="eval-white" style={{ width: `${(top ? whiteShare(top.score) : 0.5) * 100}%` }} />
+      </div>
+      {error ? (
+        <p className="notice">{error}</p>
+      ) : gameOver ? (
+        <p className="hint small">{gameOver}</p>
+      ) : !analysis || analysis.lines.length === 0 ? (
+        <p className="hint small">Thinking…</p>
+      ) : (
+        <div className="engine-lines">
+          {analysis.lines.map((l) => (
+            <button key={l.rank} className="engine-line" onClick={() => onPlay(l.pv[0])} title="Play the first move of this line">
+              <span className="engine-score">{formatScore(l.score)}</span>
+              <span className="engine-moves">{pvToSan(fen, l.pv).text}</span>
+            </button>
+          ))}
+        </div>
       )}
     </div>
   )

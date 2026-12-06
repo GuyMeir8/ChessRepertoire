@@ -45,6 +45,35 @@ interface Props {
 }
 
 /** Loads the file, then shows the editor. */
+type AnalysisTool = 'engine' | 'explorer'
+const ANALYSIS_KEY = 'analysisOn'
+
+function loadAnalysis(): AnalysisTool[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ANALYSIS_KEY) ?? 'null')
+    if (Array.isArray(saved)) return saved.filter((t): t is AnalysisTool => t === 'engine' || t === 'explorer')
+  } catch {
+    // Ignore a damaged value.
+  }
+  // Older versions kept two separate switches.
+  const old: AnalysisTool[] = []
+  if (localStorage.getItem('engineOn') === '1') old.push('engine')
+  if (localStorage.getItem('explorerOn') === '1') old.push('explorer')
+  return old
+}
+
+function saveAnalysis(tools: AnalysisTool[]) {
+  localStorage.setItem(ANALYSIS_KEY, JSON.stringify(tools))
+  localStorage.removeItem('engineOn')
+  localStorage.removeItem('explorerOn')
+}
+
+/** "4. O-O" or "4... Nf6". */
+function moveTitle(node: MoveNode): string {
+  const n = Math.ceil(node.ply / 2)
+  return node.ply % 2 === 1 ? `${n}. ${node.san}` : `${n}... ${node.san}`
+}
+
 export default function Editor({ fileId, initialNodeId, onBack, onTrain }: Props) {
   const [file, setFile] = useState<RepertoireFile | null | undefined>(undefined)
 
@@ -93,10 +122,14 @@ function EditorLoaded({
   const [brush, setBrush] = useState<Brush>('green')
   /** Question being written or edited (`question` empty = a new one). */
   const [questionEdit, setQuestionEdit] = useState<{ question?: Question } | null>(null)
-  // The engine stays on or off between visits (it uses battery while on).
-  const [engineOn, setEngineOn] = useState(() => localStorage.getItem('engineOn') === '1')
+  // Engine and explorer: which are on, in the order they were switched on
+  // (shown in that order). Kept between visits (the engine uses battery).
+  const [analysis, setAnalysis] = useState<AnalysisTool[]>(loadAnalysis)
+  const engineOn = analysis.includes('engine')
+  const explorerOn = analysis.includes('explorer')
   const [bestMove, setBestMove] = useState<string | null>(null)
-  const [explorerOn, setExplorerOn] = useState(() => localStorage.getItem('explorerOn') === '1')
+  /** Options for the current move (opened by holding or right-clicking it). */
+  const [moveMenu, setMoveMenu] = useState(false)
 
   // Autosave: write to storage whenever the saved part of the tree changes.
   // Untracked (explored) moves never trigger a save.
@@ -185,14 +218,16 @@ function EditorLoaded({
     setTree(setAlsoAcceptable(tree, currentId, !current.alsoAcceptable))
   }
 
-  function toggleExplorer(on: boolean) {
-    setExplorerOn(on)
-    localStorage.setItem('explorerOn', on ? '1' : '0')
+  function toggleAnalysis(tool: AnalysisTool) {
+    const next = analysis.includes(tool) ? analysis.filter((t) => t !== tool) : [...analysis, tool]
+    setAnalysis(next)
+    saveAnalysis(next)
+    if (!next.includes('engine')) setBestMove(null)
   }
 
-  function toggleEngine(on: boolean) {
-    setEngineOn(on)
-    localStorage.setItem('engineOn', on ? '1' : '0')
+  function openMoveMenu(nodeId: string) {
+    setCurrentId(nodeId)
+    setMoveMenu(true)
   }
 
   /** Play a move from an engine line, as if it had been played on the board. */
@@ -292,39 +327,41 @@ function EditorLoaded({
           </div>
         </section>
         <section className="side-panel">
-          <EnginePanel fen={current.fen} on={engineOn} onToggle={toggleEngine} onPlay={playUci} onBestMove={setBestMove} />
-          <MoveTreeView tree={tree} currentId={currentId} onSelect={setCurrentId} />
-          {canEdit && (
+          <MoveTreeView tree={tree} currentId={currentId} onSelect={setCurrentId} onMenu={openMoveMenu} />
+          {current.explored ? (
             <div className="move-actions">
-              <span className="move-actions-label">{current.san}:</span>
-              {current.explored && (
-                <button className="primary" onClick={doSaveLine} title="Save this move and the unsaved moves leading to it">
-                  Save line
-                </button>
-              )}
-              {!isMain && <button onClick={doMakeMain}>Make main line</button>}
-              {canMarkAlt && (
-                <button className={current.alsoAcceptable ? 'selected' : ''} onClick={doToggleAlt}>
-                  {current.alsoAcceptable ? '✓ Also acceptable' : 'Mark also acceptable'}
-                </button>
-              )}
-              <button className="danger" onClick={requestDelete} title="Delete this move and everything after it (Del)">
-                Delete from here
+              <span className="hint small">Grey italic moves are not saved.</span>
+              <button className="primary" onClick={doSaveLine} title="Save this move and the unsaved moves leading to it">
+                Save line
               </button>
             </div>
+          ) : (
+            tree.nodes[tree.rootId].children.length > 0 && <p className="hint small tree-hint">Hold a move (or right-click it) for options.</p>
           )}
-          {!tracking && (
-            <p className="hint">Exploring: moves in grey italics are not saved.</p>
-          )}
-          <ExplorerPanel
-            moves={pathTo(tree, currentId)
-              .slice(1)
-              .map((id) => tree.nodes[id].uci)}
-            on={explorerOn}
-            onToggle={toggleExplorer}
-            onPlay={playUci}
-            repertoireMoves={current.children.filter((id) => !tree.nodes[id].explored).map((id) => tree.nodes[id].uci)}
-          />
+          <div className="analysis-block">
+            <div className="analysis-toggles">
+              <button className={engineOn ? 'selected' : ''} onClick={() => toggleAnalysis('engine')} title="Stockfish analysis of this position">
+                Engine {engineOn ? 'ON' : 'OFF'}
+              </button>
+              <button className={explorerOn ? 'selected' : ''} onClick={() => toggleAnalysis('explorer')} title="Lichess opening explorer (needs internet)">
+                Explorer {explorerOn ? 'ON' : 'OFF'}
+              </button>
+            </div>
+            {analysis.map((tool) =>
+              tool === 'engine' ? (
+                <EnginePanel key="engine" fen={current.fen} onPlay={playUci} onBestMove={setBestMove} />
+              ) : (
+                <ExplorerPanel
+                  key="explorer"
+                  moves={pathTo(tree, currentId)
+                    .slice(1)
+                    .map((id) => tree.nodes[id].uci)}
+                  onPlay={playUci}
+                  repertoireMoves={current.children.filter((id) => !tree.nodes[id].explored).map((id) => tree.nodes[id].uci)}
+                />
+              ),
+            )}
+          </div>
           <AnnotationPanel
             node={current}
             drawMode={drawMode}
@@ -338,6 +375,36 @@ function EditorLoaded({
           />
         </section>
       </main>
+      {moveMenu && canEdit && (
+        <Dialog title={moveTitle(current)} onClose={() => setMoveMenu(false)}>
+          <div className="menu-list">
+            {current.explored && (
+              <button className="primary" onClick={() => (doSaveLine(), setMoveMenu(false))}>
+                Save line <span className="menu-help">Save this move and the unsaved moves leading to it</span>
+              </button>
+            )}
+            {!isMain && (
+              <button onClick={() => (doMakeMain(), setMoveMenu(false))}>
+                Make main line <span className="menu-help">Put this move first among the alternatives</span>
+              </button>
+            )}
+            {canMarkAlt && (
+              <button onClick={() => (doToggleAlt(), setMoveMenu(false))}>
+                {current.alsoAcceptable ? 'Unmark also acceptable' : 'Mark also acceptable'}
+                <span className="menu-help">An alternative that also counts as right in training</span>
+              </button>
+            )}
+            {canAnnotate && (
+              <button onClick={() => (setQuestionEdit({}), setMoveMenu(false))}>
+                Add question <span className="menu-help">Asked in training when this position comes up</span>
+              </button>
+            )}
+            <button className="danger" onClick={() => (requestDelete(), setMoveMenu(false))}>
+              Delete from here <span className="menu-help">This move and everything after it</span>
+            </button>
+          </div>
+        </Dialog>
+      )}
       {showMenu && (
         <Dialog title={file.name} onClose={() => setShowMenu(false)}>
           <div className="menu-list">
