@@ -24,6 +24,19 @@ allprojects {
     }
 }
 
+// Some Capacitor plugins (e.g. Filesystem) ask Gradle for exactly Java 21 to
+// compile with. Android Studio ships a newer Java, which can produce the same
+// Java 21 output, so use it instead of requiring a second Java install.
+subprojects {
+    afterEvaluate { p ->
+        def kotlinExt = p.extensions.findByName('kotlin')
+        if (kotlinExt != null && p.name.startsWith('capacitor-')) {
+            kotlinExt.jvmToolchain(JavaVersion.current().majorVersion.toInteger())
+            kotlinExt.compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
+        }
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }
