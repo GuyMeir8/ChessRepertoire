@@ -78,7 +78,8 @@ describe('recordAnswer: review', () => {
     s = recordAnswer(s, ids[0], false) // failed again: not requeued a second time
     expect(isFinished(s)).toBe(true)
     expect(s.stats.failed).toEqual([ids[0]])
-    expect(s.stats.asked).toBe(3)
+    // The repeat is not counted again.
+    expect(s.stats).toEqual({ asked: 2, firstTryCorrect: 1, failed: [ids[0]] })
   })
 })
 
@@ -93,7 +94,8 @@ describe('recordAnswer: drill', () => {
     expect(isFinished(s)).toBe(false)
     s = recordAnswer(s, first, true)
     expect(isFinished(s)).toBe(true)
-    expect(s.stats).toEqual({ asked: 3, firstTryCorrect: 2, failed: [first] })
+    // Right on the comeback does not count as right first time.
+    expect(s.stats).toEqual({ asked: 2, firstTryCorrect: 1, failed: [first] })
   })
 })
 

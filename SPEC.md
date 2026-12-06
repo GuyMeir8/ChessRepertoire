@@ -87,7 +87,7 @@ No cloud sync. Devices exchange files manually (see §7).
 - After an answer with a comment, or an accepted alternative, the session pauses on a Continue button; otherwise it moves on automatically.
 - **Stop & open**: end the session and open the editor on the current position (to investigate / annotate).
 - **Session persistence**: progress auto-saved; resume after app closes.
-- **End-of-session stats**: cards seen, accuracy, failures list (clickable to open position), time spent (idle gaps over 5 minutes not counted), next due count (Review) or rounds completed (Drill).
+- **End-of-session stats**: cards seen (each card counted once: a missed card that comes back again is not counted again, and getting it right then does not count as right first time), accuracy, failures list (clickable to open position), time spent (idle gaps over 5 minutes not counted), next due count (Review) or rounds completed (Drill).
 
 ### 5.4 Notifications (Android)
 - One daily local notification at a user-chosen time when cards are due ("23 positions due").
@@ -148,7 +148,7 @@ No cloud sync. Devices exchange files manually (see §7).
 - Lichess personal token (stored locally only; never exported; sent only to Lichess)
 - Explorer: which Lichess games count — speeds (default blitz, rapid, classical) and rating groups (default 1800–2500+)
 - Device name (used in "last edited on")
-- Engine: number of lines (1–5, default 3) and search depth (16–30 or no limit, default 22)
+- Engine: number of lines (1–5, default 3) and search depth (16, 18, 20, 22, 26 or no limit; default 22)
 
 ---
 

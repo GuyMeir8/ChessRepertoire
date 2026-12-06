@@ -134,10 +134,10 @@ export default function SettingsScreen({ onBack }: Props) {
         <div className="segmented">
           {[
             { v: 16, l: '16' },
+            { v: 18, l: '18' },
             { v: 20, l: '20' },
             { v: 22, l: '22' },
             { v: 26, l: '26' },
-            { v: 30, l: '30' },
             { v: 0, l: 'No limit' },
           ].map((o) => (
             <button key={o.v} className={settings.engineDepth === o.v ? 'selected' : ''} onClick={() => update({ engineDepth: o.v })}>

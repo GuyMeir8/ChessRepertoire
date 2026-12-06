@@ -32,7 +32,10 @@ export const DEFAULT_SETTINGS: Omit<AppSettings, 'deviceName'> = {
 
 export async function loadSettings(): Promise<AppSettings> {
   const stored = await getSetting<Partial<AppSettings>>('appSettings', {})
-  return { ...DEFAULT_SETTINGS, deviceName: await getDeviceName(), ...stored }
+  const settings = { ...DEFAULT_SETTINGS, deviceName: await getDeviceName(), ...stored }
+  // Depth 30 was an option until 2026-12-06; it is now the highest offered (26).
+  if (settings.engineDepth > 26) settings.engineDepth = 26
+  return settings
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {

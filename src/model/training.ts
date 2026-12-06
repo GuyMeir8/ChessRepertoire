@@ -12,9 +12,9 @@ export type TrainingOrder = 'follow' | 'random' | 'mixed'
 export const MIXED_FOLLOW_CHANCE = 0.6
 
 export interface SessionStats {
-  /** Cards asked (each time a card comes up counts once). */
+  /** Different cards asked (a missed card coming back again is not counted twice). */
   asked: number
-  /** Asked cards answered correctly on the first try. */
+  /** Cards answered correctly the first time they came up this session. */
   firstTryCorrect: number
   /** Cards failed at least once (cardIds, no duplicates). */
   failed: string[]
@@ -150,11 +150,16 @@ export function startCard(session: TrainingSession, next: NextCard): TrainingSes
  * are not recorded).
  */
 export function recordAnswer(session: TrainingSession, cardId: string, correct: boolean): TrainingSession {
-  const stats: SessionStats = {
-    asked: session.stats.asked + 1,
-    firstTryCorrect: session.stats.firstTryCorrect + (correct ? 1 : 0),
-    failed: correct || session.stats.failed.includes(cardId) ? session.stats.failed : [...session.stats.failed, cardId],
-  }
+  // A missed card that comes back is a second attempt: it changes neither
+  // the count nor the "right first time" score.
+  const repeat = session.stats.failed.includes(cardId)
+  const stats: SessionStats = repeat
+    ? session.stats
+    : {
+        asked: session.stats.asked + 1,
+        firstTryCorrect: session.stats.firstTryCorrect + (correct ? 1 : 0),
+        failed: correct ? session.stats.failed : [...session.stats.failed, cardId],
+      }
   const queue = session.queue.filter((id) => id !== cardId)
   let requeued = session.requeued
   if (session.mode === 'drill') {
