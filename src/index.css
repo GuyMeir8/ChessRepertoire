@@ -1182,7 +1182,7 @@ button,
     padding: 0.5rem 0.5rem 0;
   }
   .editor-title {
-    min-width: 4rem;
+    min-width: 0;
   }
 }
 
@@ -1251,4 +1251,10 @@ textarea {
   user-select: text;
   -webkit-user-select: text;
   -webkit-touch-callout: default;
+}
+
+/* Header buttons keep their size; only the file name shrinks (with "…"). */
+.editor-header > button,
+.editor-header > .track-toggle {
+  flex-shrink: 0;
 }

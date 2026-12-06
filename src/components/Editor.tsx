@@ -300,7 +300,7 @@ function EditorLoaded({
         </button>
         <label className={'track-toggle' + (tracking ? ' on' : '')}>
           <input type="checkbox" checked={tracking} onChange={(e) => changeTracking(e.target.checked)} />
-          Track<span className="wide-only"> moves</span> {tracking ? 'ON' : 'OFF'}
+          Track<span className="wide-only"> moves</span>
         </label>
         <button onClick={() => setShowMenu(true)} aria-label="More actions" title="Flip board, export">
           ⋯
