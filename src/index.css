@@ -48,7 +48,7 @@ button:hover {
 .board-column {
   flex: 0 0 auto;
   /* Fit the board plus its buttons in the window height. */
-  width: min(calc(100svh - 5.5rem), 60vw);
+  width: min(calc(100svh - 8.5rem), 60vw);
 }
 
 .side-panel {
@@ -56,10 +56,6 @@ button:hover {
   min-width: 0;
 }
 
-.side-panel h1 {
-  margin: 0 0 1rem;
-  font-size: 1.3rem;
-}
 
 @media (max-width: 800px) {
   .app {
@@ -69,11 +65,8 @@ button:hover {
   }
   .board-column {
     /* Full width, but never taller than the screen (leave room for buttons). */
-    width: min(100%, calc(100svh - 4.5rem));
+    width: min(100%, calc(100svh - 7.5rem));
     align-self: center;
-  }
-  .side-panel h1 {
-    display: none;
   }
 }
 
@@ -169,4 +162,236 @@ button:hover {
 
 .hint {
   color: #a0a4ab;
+}
+
+.move.explored {
+  font-style: italic;
+  color: #8a8f98;
+}
+
+.move.explored.current {
+  color: white;
+}
+
+/* Buttons */
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+
+button.primary:hover {
+  background: #4a7be0;
+}
+
+button.danger {
+  color: #ff8a80;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Screen headers */
+.screen-header,
+.editor-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.screen-header {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.screen-header h1 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.editor-header {
+  padding: 0.5rem 1rem 0;
+}
+
+.editor-title {
+  flex: 1;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Track Moves switch */
+.track-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid #44474e;
+  background: var(--panel);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  font-size: 0.9rem;
+}
+
+.track-toggle.on {
+  border-color: #3fa66b;
+  background: #1f3b2b;
+}
+
+.track-toggle input {
+  margin: 0;
+}
+
+/* File list */
+.file-list-screen {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.file-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.file-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 0.5rem;
+}
+
+.file-open {
+  flex: 1;
+  min-width: 14rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0.25rem;
+}
+
+.file-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.file-name {
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+.file-meta {
+  font-size: 0.85rem;
+  color: #a0a4ab;
+}
+
+.file-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.file-actions button {
+  font-size: 0.85rem;
+  padding: 0.3rem 0.6rem;
+}
+
+.color-dot {
+  flex: 0 0 auto;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  border: 1px solid #777;
+}
+
+.color-dot.white {
+  background: #f0f0f0;
+}
+
+.color-dot.black {
+  background: #111;
+}
+
+.color-dot.both {
+  background: linear-gradient(90deg, #f0f0f0 50%, #111 50%);
+}
+
+/* Dialogs */
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.dialog {
+  background: var(--panel);
+  border-radius: 10px;
+  padding: 1.25rem;
+  width: min(100%, 26rem);
+}
+
+.dialog h2 {
+  margin: 0 0 1rem;
+  font-size: 1.15rem;
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 0.9rem;
+  font-size: 0.9rem;
+  color: #c4c7cc;
+}
+
+.field input {
+  font: inherit;
+  font-size: 1rem;
+  color: inherit;
+  background: #1e1f22;
+  border: 1px solid #44474e;
+  border-radius: 6px;
+  padding: 0.5rem 0.6rem;
+}
+
+.segmented {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.segmented button {
+  flex: 1;
+}
+
+.segmented button.selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
 }

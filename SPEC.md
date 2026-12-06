@@ -48,7 +48,7 @@ No cloud sync. Devices exchange files manually (see §7).
 - Create / rename / duplicate / delete repertoire files.
 - Metadata: color, description (file and per-variation), last modified time, device last edited on.
 - File list shows: name, color, number of positions, cards due today.
-- Board orientation follows the file's color (flippable manually).
+- Board orientation follows the file's color (flippable manually). Flipping is rare, so it should eventually move from the main button row into a secondary menu to save screen space.
 
 ---
 

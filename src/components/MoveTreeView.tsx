@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import type { MoveNode, MoveTree } from '../model/tree'
 
 interface Props {
@@ -7,9 +7,20 @@ interface Props {
   onSelect: (nodeId: string) => void
 }
 
+/** Put a space between items so long lines can wrap between moves. */
+function spaced(items: ReactNode[]): ReactNode[] {
+  return items.map((item, i) => (
+    <Fragment key={i}>
+      {i > 0 && ' '}
+      {item}
+    </Fragment>
+  ))
+}
+
 /**
  * Shows the tree as text: main line inline, sidelines in parentheses.
  *   1. e4 e5 (1... c5 2. Nf3) 2. Nf3 Nc6
+ * Explored (unsaved) moves are shown in grey italics.
  */
 export default function MoveTreeView({ tree, currentId, onSelect }: Props) {
   function moveLabel(node: MoveNode, forceNumber: boolean): string {
@@ -20,21 +31,18 @@ export default function MoveTreeView({ tree, currentId, onSelect }: Props) {
   }
 
   function renderMove(node: MoveNode, forceNumber: boolean): ReactNode {
-    // The trailing space lets long lines wrap between moves.
+    const classes = ['move']
+    if (node.id === currentId) classes.push('current')
+    if (node.explored) classes.push('explored')
     return (
-      <span key={node.id}>
-        <span
-          className={'move' + (node.id === currentId ? ' current' : '')}
-          onClick={() => onSelect(node.id)}
-        >
-          {moveLabel(node, forceNumber)}
-        </span>{' '}
+      <span key={node.id} className={classes.join(' ')} onClick={() => onSelect(node.id)}>
+        {moveLabel(node, forceNumber)}
       </span>
     )
   }
 
   /**
-   * Render the continuation below `parent`: its main child, then each sideline
+   * The continuation below `parent`: its main child, then each sideline
    * in parentheses, then the rest of the main line.
    */
   function renderLine(parent: MoveNode, forceNumber: boolean): ReactNode[] {
@@ -48,11 +56,8 @@ export default function MoveTreeView({ tree, currentId, onSelect }: Props) {
       for (const sideId of sideIds) {
         const side = tree.nodes[sideId]
         out.push(
-          <span key={'v' + sideId}>
-            <span className="variation">
-              ({renderMove(side, true)}
-              {renderLine(side, false)})
-            </span>{' '}
+          <span key={'v' + sideId} className="variation">
+            ({spaced([renderMove(side, true), ...renderLine(side, false)])})
           </span>,
         )
       }
@@ -69,7 +74,7 @@ export default function MoveTreeView({ tree, currentId, onSelect }: Props) {
       {root.children.length === 0 ? (
         <span className="hint">Make a move on the board to start.</span>
       ) : (
-        renderLine(root, true)
+        spaced(renderLine(root, true))
       )}
     </div>
   )
