@@ -1,0 +1,146 @@
+# Chess Repertoire Trainer — Specification
+
+Personal app for building opening repertoires and training them with spaced repetition.
+Owner: Guy (chess.com ~2000 rapid / ~2100 blitz). Single user, no cloud backend.
+
+---
+
+## 1. Platform & Tech Stack
+
+| Concern | Choice | Why |
+|---|---|---|
+| App type | Web app (TypeScript + React, built with Vite) | One codebase for desktop and Android |
+| Desktop | Runs in the browser; installable as a PWA | No separate desktop build |
+| Android | Same web app wrapped with **Capacitor** → APK | Native notifications, file access, Share sheet |
+| Board UI | **chessground** (Lichess's board; npm package `@lichess-org/chessground` — the old `chessground` name is deprecated) | Best-in-class; arrows & square highlights built in |
+| Chess rules | **chess.js** | Legal moves, FEN, SAN, PGN parsing |
+| Engine | **Stockfish (WebAssembly build)** in a Web Worker | Works offline on desktop and in Android WebView |
+| Opening explorer | **Lichess Explorer API** (masters + lichess DBs) | Free; requires a personal Lichess token |
+| Scheduling | **FSRS** via `ts-fsrs` | Modern Anki default; better than SM-2 |
+| Local storage | IndexedDB (via Dexie) | Plenty for repertoires; works in browser and WebView |
+
+Licensing note: chessground and Stockfish are GPL-3.0. Fine for personal use; if the app is ever distributed, its source must be published under GPL.
+
+No cloud sync. Devices exchange files manually (see §7).
+
+---
+
+## 2. Data Model (core concepts)
+
+- **Repertoire file**: has a permanent unique `fileId` (UUID), name, color (White / Black / Both), description, created/modified timestamps, and `lastEditedOn` (device name).
+- **Move tree**: nodes = moves. Each node has: SAN/UCI move, resulting FEN, comment, arrows, highlighted squares, optional question(s), `modifiedAt`, and a stable `nodeId`.
+- **Position key**: normalized FEN (piece placement + side to move + castling + en passant; move counters stripped). Transpositions share one key.
+- **Card**: a training item. Two kinds:
+  - *Move card*: a position (by position key) where it is the repertoire side's turn → expected move(s).
+  - *Question card*: a question attached to a node.
+- **Expected moves**: one *main* move per position, plus optional *also-acceptable* alternatives (accepted, but the main move is shown as the repertoire choice).
+- **Training state** (per card, stored separately from the tree): FSRS fields (due, stability, difficulty, reps, lapses, last review) + review log.
+- **Deletion markers ("tombstones")**: deleting a move/line records `{nodeId, deletedAt}` so deletions survive merges.
+
+---
+
+## 3. Repertoire & File Management
+
+- Create / rename / duplicate / delete repertoire files.
+- Metadata: color, description (file and per-variation), last modified time, device last edited on.
+- File list shows: name, color, number of positions, cards due today.
+- Board orientation follows the file's color (flippable manually).
+
+---
+
+## 4. Board, Move Tree & Exploration
+
+- Make moves on the board; move tree panel shows variations (main line + sidelines), clickable for navigation.
+- **Track Moves toggle**:
+  - ON: moves played are added to the repertoire.
+  - OFF: free exploration; nothing is saved.
+  - Saved repertoire moves and unsaved explored moves are visually distinct.
+- Edit: delete a move (and everything after it), promote a variation to main line, mark a move as an also-acceptable alternative.
+- Annotations per move: text comment, arrows, highlighted squares.
+- Bottom panel tabs: **Engine** (toggle; eval bar, best lines) and **Explorer** (move frequencies, W/D/L %, masters games; requires internet + token).
+
+---
+
+## 5. Training
+
+### 5.1 Modes
+- **Review (SRS)**: only cards that are due, scheduled by FSRS.
+- **Drill**: random queue over the chosen scope; a card leaves the queue when answered correctly; when the queue is empty it refills (repeat until mastered or stopped). Drill results do *not* affect SRS scheduling (configurable later if desired).
+
+### 5.2 Scope
+- Whole file, or everything below a chosen position node.
+
+### 5.3 Flow
+- Opponent moves are auto-played; the user answers only on their own turn.
+- Before each card, the board replays the last **N** moves leading to the position (setting: 0 … all).
+- Order after an answer (setting):
+  - **Follow line**: continue down the same variation.
+  - **Random**: jump to another card.
+  - **Mixed**: follow the line with some probability, otherwise jump.
+- Wrong answer: show the correct move (and comment), allow retry; card graded as failed.
+- **Stop & open**: end the session and open the editor on the current position (to investigate / annotate).
+- **Session persistence**: progress auto-saved; resume after app closes.
+- **End-of-session stats**: cards seen, accuracy, failures list (clickable to open position), time spent, next due count.
+
+### 5.4 Notifications (Android)
+- One daily local notification at a user-chosen time when cards are due ("23 positions due").
+
+---
+
+## 6. Custom Questions
+
+- Attach to any move node.
+- Types:
+  - **Multiple choice**: prompt + options, one or more correct.
+  - **Square click**: prompt (e.g. "Where does the dark-squared bishop belong?"); answer = one or more correct squares tapped on the board.
+- In training, a question card replaces normal move input when reached.
+
+---
+
+## 7. Import / Export & Merge
+
+### 7.1 Formats
+- **Backup file (`.chessrep.json`)**: full fidelity — tree, annotations, questions, tombstones, and (optionally) training state. Used between the user's own devices.
+- **Enhanced PGN**: for sharing and for compatibility with other apps.
+  - Arrows / highlights use the standard `[%cal ...]` and `[%csl ...]` comment commands (read by Lichess, ChessBase).
+  - Questions use a custom command inside comments, e.g. `[%q {...}]`, encoded so the text never contains `}` (PGN comments cannot contain it). Other apps ignore it.
+- **PGN import**: seed a repertoire from a Lichess study / ChessBase export / any PGN.
+
+### 7.2 Merge (importing a file whose `fileId` already exists)
+1. Show a preview: moves added / removed, comments/questions changed, conflicts.
+2. User chooses: **Merge** / **Replace** / **Import as a copy**.
+3. Merge rules:
+   - Moves/nodes present in either version are kept…
+   - …unless a tombstone exists for that node newer than the node's `modifiedAt` → removed.
+   - Same item edited on both sides → newer `modifiedAt` wins; listed in the preview.
+   - Training state is per device and keyed by position: positions that survive keep their history; new positions become new cards; cards for removed positions are archived.
+
+### 7.3 Sharing
+- Android Share sheet (WhatsApp, Telegram, email…) for PGN text or backup file.
+- Desktop: download file.
+- Later: import from a URL (e.g. GitHub raw link).
+
+---
+
+## 8. Settings
+- Prior moves replayed before a card (0 … all)
+- Training order: Follow line / Random / Mixed
+- Daily notification time (Android)
+- Lichess personal token (stored locally only; never exported)
+- Device name (used in "last edited on")
+- Engine: depth / number of lines
+
+---
+
+## 9. Build Phases
+
+1. **Foundation**: project skeleton, board, move tree, save/load files, annotations. Plus an empty Android build to prove the pipeline.
+2. **Training**: cards, Drill + Review (FSRS), settings for replay depth and order, session persistence, stats.
+3. **Exchange**: backup export/import, merge, PGN import/export, Share sheet.
+4. **Analysis**: Stockfish, Lichess explorer, custom questions.
+5. **Polish**: notifications, UI refinement, URL import.
+
+## 10. Out of Scope (for now)
+- Cloud sync, accounts, multi-user.
+- Storage-usage dashboard (repertoires are tiny).
+- iOS.
