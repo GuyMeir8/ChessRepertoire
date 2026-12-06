@@ -560,3 +560,31 @@ button,
   justify-content: flex-end;
   padding: 0 3px 1px 0;
 }
+
+/* Label colors: the theme assumes rank numbers on the right edge; ours are
+   on the left, where square colors are reversed. Use the opposite square's
+   color so each label contrasts with the square it sits on. */
+.board-wrap .cg-wrap coords coord {
+  --on-dark: #f0d9b5;
+  --on-light: #8b6440;
+}
+
+/* White at the bottom: a1 (dark) is bottom-left. */
+.board-wrap .cg-wrap.orientation-white coords.ranks coord:nth-child(odd),
+.board-wrap .cg-wrap.orientation-white coords.files coord:nth-child(odd) {
+  color: var(--on-dark);
+}
+.board-wrap .cg-wrap.orientation-white coords.ranks coord:nth-child(even),
+.board-wrap .cg-wrap.orientation-white coords.files coord:nth-child(even) {
+  color: var(--on-light);
+}
+
+/* Black at the bottom: h8 (dark) is bottom-left, h1 and a8 are light. */
+.board-wrap .cg-wrap.orientation-black coords.ranks coord:nth-child(odd),
+.board-wrap .cg-wrap.orientation-black coords.files coord:nth-child(odd) {
+  color: var(--on-light);
+}
+.board-wrap .cg-wrap.orientation-black coords.ranks coord:nth-child(even),
+.board-wrap .cg-wrap.orientation-black coords.files coord:nth-child(even) {
+  color: var(--on-dark);
+}
