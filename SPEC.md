@@ -10,7 +10,7 @@ Owner: Guy (chess.com ~2000 rapid / ~2100 blitz). Single user, no cloud backend.
 | Concern | Choice | Why |
 |---|---|---|
 | App type | Web app (TypeScript + React, built with Vite) | One codebase for desktop and Android |
-| Desktop | Runs in the browser; installable as a PWA | No separate desktop build |
+| Desktop | Runs in the browser; installable as a PWA, hosted as a static site (e.g. GitHub Pages) and cached for offline use | No separate desktop build |
 | Android | Same web app wrapped with **Capacitor** → APK | Native notifications, file access, Share sheet |
 | Board UI | **chessground** (Lichess's board; npm package `@lichess-org/chessground` — the old `chessground` name is deprecated) | Best-in-class; arrows & square highlights built in |
 | Chess rules | **chess.js** | Legal moves, FEN, SAN, PGN parsing |
@@ -20,6 +20,10 @@ Owner: Guy (chess.com ~2000 rapid / ~2100 blitz). Single user, no cloud backend.
 | Local storage | IndexedDB (via Dexie) | Plenty for repertoires; works in browser and WebView |
 
 Licensing note: chessground and Stockfish are GPL-3.0. Fine for personal use; if the app is ever distributed, its source must be published under GPL.
+
+Hosting & privacy (decided): the source code may be public (e.g. a public GitHub repo, which also satisfies the GPL). The user's repertoires, training data and Lichess token are private: they live only in each device's local storage and in files the user exports. They are never stored in the repository or sent to the hosting site.
+
+Offline: the whole app works offline (Android APK bundles everything; desktop PWA caches the app). Only the Lichess explorer and sharing files between devices need internet.
 
 No cloud sync. Devices exchange files manually (see §7).
 

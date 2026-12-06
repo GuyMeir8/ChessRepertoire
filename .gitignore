@@ -29,3 +29,7 @@ dist-ssr
 
 # Claude Code per-machine settings
 .claude/settings.local.json
+
+# Personal repertoire data - never commit (code may be public, repertoires are private)
+*.chessrep.json
+/private/

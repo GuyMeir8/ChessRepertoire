@@ -7,3 +7,4 @@
 - Stack: TypeScript + React + Vite, chessground, chess.js, Stockfish WASM, ts-fsrs, Dexie (IndexedDB), Capacitor for Android.
 - Work in the phase order in SPEC.md §9. Keep each phase runnable before moving on.
 - Never commit secrets (e.g. the Lichess token).
+- Code may be public; the user's repertoires are private. Never commit personal repertoire backups or PGNs (keep them in `private/`, which is git-ignored). Test PGN fixtures must be generic, not the user's repertoire.
