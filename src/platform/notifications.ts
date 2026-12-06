@@ -3,11 +3,20 @@
 // left, and when reminder settings change.
 
 import { isNativeApp } from './files'
-import { planReminders, REMINDER_DAYS } from '../model/reminders'
+import { keepAliveReminder, planReminders, REMINDER_DAYS } from '../model/reminders'
 import { loadSettings } from '../model/settings'
 
 const FIRST_ID = 1001
-const IDS = Array.from({ length: REMINDER_DAYS }, (_, i) => FIRST_ID + i)
+/** One per planned day, plus the "open me" nudge after them. */
+const IDS = Array.from({ length: REMINDER_DAYS + 1 }, (_, i) => FIRST_ID + i)
+
+/**
+ * Silent: no sound, no vibration, no pop-up over other apps. The notification
+ * just appears in the status bar and the notification list. (Android fixes a
+ * channel's settings when it is first created; the user can change them in
+ * Android Settings → Apps → Chess Repertoire → Notifications.)
+ */
+const CHANNEL = { id: 'reminders-quiet', name: 'Training reminders', description: 'Daily reminder when positions are due', importance: 2 as const, vibration: false, lights: false }
 
 let running: Promise<void> = Promise.resolve()
 
@@ -27,8 +36,8 @@ async function doReschedule(): Promise<void> {
   const settings = await loadSettings()
   if (!settings.reminderOn) return
   if ((await LocalNotifications.checkPermissions()).display !== 'granted') return
-  const plan = await planReminders(settings.reminderTime, settings.newPerDay)
-  if (plan.length === 0) return
+  await LocalNotifications.createChannel(CHANNEL)
+  const plan = [...(await planReminders(settings.reminderTime, settings.newPerDay)), keepAliveReminder(settings.reminderTime)]
   await LocalNotifications.schedule({
     notifications: plan.map((r, i) => ({
       id: IDS[i],
@@ -39,6 +48,7 @@ async function doReschedule(): Promise<void> {
       schedule: { at: r.at, allowWhileIdle: true },
       isExactNotification: false,
       smallIcon: 'ic_stat_notify',
+      channelId: CHANNEL.id,
       iconColor: '#5b8def',
     })),
   })

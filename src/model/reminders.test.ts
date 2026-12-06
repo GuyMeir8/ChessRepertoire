@@ -4,7 +4,7 @@ import { db } from './db'
 import { createFromTree } from './backup'
 import { deriveCards } from './cards'
 import { gradeCard } from './srs'
-import { planReminders, reminderTimes } from './reminders'
+import { planReminders, reminderTimes, keepAliveReminder } from './reminders'
 import { treeFrom } from '../test/treeHelpers'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -41,5 +41,14 @@ describe('planReminders', () => {
     expect(later[0].at.getTime()).toBeGreaterThan(now + DAY) // the first reminder is when cards come due
     // Cards learned together are spread over a few days, so the counts vary.
     expect(later.reduce((n, r) => n + Number(r.title.split(' ')[0]), 0)).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('keepAliveReminder', () => {
+  it('comes the day after the last planned reminder, at the same time', () => {
+    const now = new Date(2026, 11, 6, 9, 0).getTime() // 6 Dec, 09:00 (08:00 has passed)
+    const k = keepAliveReminder('08:00', now)
+    expect(k.at).toEqual(new Date(2026, 11, 14, 8, 0)) // reminders 7–13 Dec, then this
+    expect(k.title).toMatch(/hibernate/)
   })
 })

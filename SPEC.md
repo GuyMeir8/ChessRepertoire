@@ -91,8 +91,9 @@ No cloud sync. Devices exchange files manually (see §7).
 
 ### 5.4 Notifications (Android)
 - One daily local notification at a user-chosen time when cards are due ("23 positions to review", with a per-repertoire breakdown). Off by default; switching it on asks Android for permission.
-- Notifications must be scheduled ahead with fixed text, so the app plans the next 7 days from the review schedule (due cards plus the day's new-card allowance) and skips days with nothing due. It re-plans when the app starts, when it is left (e.g. after training), and when reminder or new-per-day settings change. If the app is not opened for a week, reminders stop until it is.
+- Notifications must be scheduled ahead with fixed text, so the app plans the next 7 days from the review schedule (due cards plus the day's new-card allowance) and skips days with nothing due. It re-plans when the app starts, when it is left (e.g. after training), and when reminder or new-per-day settings change. The day after the last planned reminder, at the same time, a nudge says "Open me briefly so I don't hibernate"; every visit pushes it back, so it only appears after a week away.
 - Inexact timing (may arrive a few minutes late) to avoid Android's extra "exact alarm" permission.
+- Silent: posted to a low-importance channel ("Training reminders"): no sound, no vibration, no pop-up; it appears in the status bar and notification list only.
 
 ---
 

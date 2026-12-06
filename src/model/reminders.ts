@@ -54,3 +54,16 @@ export async function planReminders(time: string, newPerDay: number, now = Date.
   }
   return out
 }
+
+/**
+ * Reminders are only planned a week ahead. The day after the last planned
+ * one, at the same time, a nudge asks for a quick visit (which plans the next
+ * week). Every visit moves it back, so it only appears after a week away.
+ */
+export function keepAliveReminder(time: string, now = Date.now()): PlannedReminder {
+  return {
+    at: reminderTimes(time, now, REMINDER_DAYS + 1)[REMINDER_DAYS],
+    title: 'Open me briefly so I don’t hibernate',
+    body: 'Training reminders are planned a week ahead. Opening the app plans the next week.',
+  }
+}
