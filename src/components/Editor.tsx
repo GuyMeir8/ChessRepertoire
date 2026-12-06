@@ -1,8 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Board, { type PlayedMove } from './Board'
+import Dialog from './Dialog'
 import MoveTreeView from './MoveTreeView'
 import { getFile, saveTree, type RepertoireFile } from '../model/db'
-import { addMove, savedPart, type MoveTree } from '../model/tree'
+import {
+  addMove,
+  deleteSubtree,
+  isMainChild,
+  makeMainLine,
+  moveColor,
+  savedPart,
+  setAlsoAcceptable,
+  subtreeIds,
+  type MoveNode,
+  type MoveTree,
+  type Tombstone,
+} from '../model/tree'
 
 interface Props {
   fileId: string
@@ -35,18 +48,56 @@ function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => vo
   const [currentId, setCurrentId] = useState(file.tree.rootId)
   const [orientation, setOrientation] = useState<'white' | 'black'>(file.color === 'black' ? 'black' : 'white')
   const [tracking, setTracking] = useState(true)
+  const [tombstones, setTombstones] = useState<Tombstone[]>(file.tombstones)
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null)
 
   // Autosave: write to storage whenever the saved part of the tree changes.
   // Untracked (explored) moves never trigger a save.
-  const lastSaved = useRef(JSON.stringify(savedPart(file.tree)))
+  const lastSaved = useRef(JSON.stringify([savedPart(file.tree), file.tombstones]))
   useEffect(() => {
-    const json = JSON.stringify(savedPart(tree))
+    const json = JSON.stringify([savedPart(tree), tombstones])
     if (json === lastSaved.current) return
     lastSaved.current = json
-    saveTree(file.fileId, tree)
-  }, [tree, file.fileId])
+    saveTree(file.fileId, tree, tombstones)
+  }, [tree, tombstones, file.fileId])
 
   const current = tree.nodes[currentId]
+
+  /** Is this a move by the side the repertoire is for? */
+  const isRepertoireMove = useCallback(
+    (node: MoveNode) => file.color === 'both' || moveColor(node) === file.color,
+    [file.color],
+  )
+
+  // ---- Editing the current move ----
+
+  const canEdit = current.parentId !== null
+  const isMain = isMainChild(tree, currentId)
+  const canMarkAlt = canEdit && !isMain && !current.explored && isRepertoireMove(current)
+
+  function doDelete() {
+    const result = deleteSubtree(tree, currentId)
+    setCurrentId(current.parentId!)
+    setTree(result.tree)
+    setTombstones((t) => [...t, ...result.tombstones])
+    setConfirmDelete(null)
+  }
+
+  /** Delete one move straight away; ask first when it removes more. */
+  const requestDelete = useCallback(() => {
+    if (!tree.nodes[currentId].parentId) return
+    const count = subtreeIds(tree, currentId).length
+    if (count > 1) setConfirmDelete(count)
+    else doDelete()
+  }, [tree, currentId])
+
+  function doMakeMain() {
+    setTree(makeMainLine(tree, currentId, isRepertoireMove))
+  }
+
+  function doToggleAlt() {
+    setTree(setAlsoAcceptable(tree, currentId, !current.alsoAcceptable))
+  }
 
   function handleMove(move: PlayedMove) {
     const result = addMove(tree, currentId, move, !tracking)
@@ -83,6 +134,7 @@ function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => vo
         Home: goStart,
         ArrowDown: goEnd,
         End: goEnd,
+        Delete: requestDelete,
       }
       const action = actions[e.key]
       if (action) {
@@ -92,7 +144,7 @@ function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => vo
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [goBack, goForward, goStart, goEnd])
+  }, [goBack, goForward, goStart, goEnd, requestDelete])
 
   return (
     <div className="editor">
@@ -126,11 +178,38 @@ function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => vo
         </section>
         <section className="side-panel">
           <MoveTreeView tree={tree} currentId={currentId} onSelect={setCurrentId} />
+          {canEdit && (
+            <div className="move-actions">
+              <span className="move-actions-label">{current.san}:</span>
+              {!isMain && <button onClick={doMakeMain}>Make main line</button>}
+              {canMarkAlt && (
+                <button className={current.alsoAcceptable ? 'selected' : ''} onClick={doToggleAlt}>
+                  {current.alsoAcceptable ? '✓ Also acceptable' : 'Mark also acceptable'}
+                </button>
+              )}
+              <button className="danger" onClick={requestDelete} title="Delete this move and everything after it (Del)">
+                Delete from here
+              </button>
+            </div>
+          )}
           {!tracking && (
             <p className="hint">Exploring: moves in grey italics are not saved.</p>
           )}
         </section>
       </main>
+      {confirmDelete !== null && (
+        <Dialog title="Delete moves?" onClose={() => setConfirmDelete(null)}>
+          <p>
+            This deletes {current.san} and everything after it ({confirmDelete} moves).
+          </p>
+          <div className="dialog-buttons">
+            <button onClick={() => setConfirmDelete(null)}>Cancel</button>
+            <button className="danger" onClick={doDelete}>
+              Delete
+            </button>
+          </div>
+        </Dialog>
+      )}
     </div>
   )
 }

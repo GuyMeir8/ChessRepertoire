@@ -20,7 +20,8 @@ function spaced(items: ReactNode[]): ReactNode[] {
 /**
  * Shows the tree as text: main line inline, sidelines in parentheses.
  *   1. e4 e5 (1... c5 2. Nf3) 2. Nf3 Nc6
- * Explored (unsaved) moves are shown in grey italics.
+ * Explored (unsaved) moves are shown in grey italics; also-acceptable
+ * alternatives get a ✓.
  */
 export default function MoveTreeView({ tree, currentId, onSelect }: Props) {
   function moveLabel(node: MoveNode, forceNumber: boolean): string {
@@ -30,13 +31,15 @@ export default function MoveTreeView({ tree, currentId, onSelect }: Props) {
     return forceNumber ? `${moveNo}... ${node.san}` : node.san
   }
 
-  function renderMove(node: MoveNode, forceNumber: boolean): ReactNode {
+  function renderMove(node: MoveNode, forceNumber: boolean, isMain: boolean): ReactNode {
     const classes = ['move']
     if (node.id === currentId) classes.push('current')
     if (node.explored) classes.push('explored')
+    if (!isMain && node.alsoAcceptable) classes.push('alt')
     return (
       <span key={node.id} className={classes.join(' ')} onClick={() => onSelect(node.id)}>
         {moveLabel(node, forceNumber)}
+        {!isMain && node.alsoAcceptable && <span className="alt-mark" title="Also acceptable">✓</span>}
       </span>
     )
   }
@@ -52,12 +55,12 @@ export default function MoveTreeView({ tree, currentId, onSelect }: Props) {
     while (node.children.length > 0) {
       const [mainId, ...sideIds] = node.children
       const main = tree.nodes[mainId]
-      out.push(renderMove(main, needNumber))
+      out.push(renderMove(main, needNumber, true))
       for (const sideId of sideIds) {
         const side = tree.nodes[sideId]
         out.push(
           <span key={'v' + sideId} className="variation">
-            ({spaced([renderMove(side, true), ...renderLine(side, false)])})
+            ({spaced([renderMove(side, true, false), ...renderLine(side, false)])})
           </span>,
         )
       }

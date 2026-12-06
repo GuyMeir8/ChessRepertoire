@@ -2,15 +2,11 @@
 
 import Dexie, { type EntityTable } from 'dexie'
 import { newId } from './id'
-import { countPositions, createTree, savedPart, type MoveTree } from './tree'
+import { countPositions, createTree, savedPart, type MoveTree, type Tombstone } from './tree'
+
+export type { Tombstone }
 
 export type RepColor = 'white' | 'black' | 'both'
-
-/** Records that a node was deleted, so deletions survive merges (SPEC §2, §7.2). */
-export interface Tombstone {
-  nodeId: string
-  deletedAt: number
-}
 
 export interface RepertoireFile {
   fileId: string
@@ -144,7 +140,10 @@ export async function deleteFile(fileId: string): Promise<void> {
   await db.repertoires.delete(fileId)
 }
 
-/** Save the tree; explored (untracked) moves are dropped before saving. */
-export async function saveTree(fileId: string, tree: MoveTree): Promise<void> {
-  await db.repertoires.update(fileId, await touch({ tree: savedPart(tree) }))
+/**
+ * Save the tree and deletion markers. Explored (untracked) moves are dropped
+ * before saving.
+ */
+export async function saveTree(fileId: string, tree: MoveTree, tombstones: Tombstone[]): Promise<void> {
+  await db.repertoires.update(fileId, await touch({ tree: savedPart(tree), tombstones }))
 }

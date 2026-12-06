@@ -23,6 +23,18 @@ export interface MoveNode {
    * saved. Saved files contain no explored nodes.
    */
   explored?: boolean
+  /**
+   * A non-main move at the repertoire side's turn that training should also
+   * accept (SPEC §2 "expected moves"). The main move is still shown as the
+   * repertoire choice.
+   */
+  alsoAcceptable?: boolean
+}
+
+/** Records that a node was deleted, so deletions survive merges (SPEC §2, §7.2). */
+export interface Tombstone {
+  nodeId: string
+  deletedAt: number
 }
 
 export interface MoveTree {
@@ -132,4 +144,86 @@ export function pathTo(tree: MoveTree, nodeId: string): string[] {
  */
 export function positionKey(fen: string): string {
   return fen.split(' ').slice(0, 4).join(' ')
+}
+
+/** The color that plays the move leading to this node (root: none). */
+export function moveColor(node: MoveNode): 'white' | 'black' | null {
+  if (node.ply === 0) return null
+  return node.ply % 2 === 1 ? 'white' : 'black'
+}
+
+/** All node ids in the subtree starting at `nodeId`, including it. */
+export function subtreeIds(tree: MoveTree, nodeId: string): string[] {
+  const out: string[] = []
+  const stack = [nodeId]
+  while (stack.length) {
+    const id = stack.pop()!
+    out.push(id)
+    stack.push(...tree.nodes[id].children)
+  }
+  return out
+}
+
+/**
+ * Delete a move and everything after it. Returns the new tree and tombstones
+ * for the deleted saved nodes (explored nodes were never saved, so they need
+ * none). The root cannot be deleted.
+ */
+export function deleteSubtree(tree: MoveTree, nodeId: string): { tree: MoveTree; tombstones: Tombstone[] } {
+  const node = tree.nodes[nodeId]
+  if (!node.parentId) return { tree, tombstones: [] }
+  const ids = subtreeIds(tree, nodeId)
+  const now = Date.now()
+  const nodes = { ...tree.nodes }
+  const tombstones: Tombstone[] = []
+  for (const id of ids) {
+    if (!nodes[id].explored) tombstones.push({ nodeId: id, deletedAt: now })
+    delete nodes[id]
+  }
+  const parent = nodes[node.parentId]
+  nodes[parent.id] = { ...parent, children: parent.children.filter((c) => c !== nodeId), modifiedAt: now }
+  return { tree: { ...tree, nodes }, tombstones }
+}
+
+/**
+ * Make the line through `nodeId` the main line: at every move on the path,
+ * that move becomes its parent's first child. A former main move that is a
+ * repertoire move becomes "also acceptable", so it is not silently dropped
+ * from training.
+ */
+export function makeMainLine(
+  tree: MoveTree,
+  nodeId: string,
+  isRepertoireMove: (node: MoveNode) => boolean,
+): MoveTree {
+  const nodes = { ...tree.nodes }
+  const now = Date.now()
+  let changed = false
+  for (const id of pathTo(tree, nodeId)) {
+    const node = nodes[id]
+    if (!node.parentId) continue
+    const parent = nodes[node.parentId]
+    if (parent.children[0] === id) continue
+    changed = true
+    const oldMain = nodes[parent.children[0]]
+    nodes[parent.id] = { ...parent, children: [id, ...parent.children.filter((c) => c !== id)], modifiedAt: now }
+    const { alsoAcceptable: _, ...promoted } = node
+    nodes[id] = { ...promoted, modifiedAt: now }
+    if (isRepertoireMove(oldMain) && !oldMain.explored) {
+      nodes[oldMain.id] = { ...oldMain, alsoAcceptable: true, modifiedAt: now }
+    }
+  }
+  return changed ? { ...tree, nodes } : tree
+}
+
+/** Is this node the main continuation of its parent? */
+export function isMainChild(tree: MoveTree, nodeId: string): boolean {
+  const parentId = tree.nodes[nodeId].parentId
+  return !parentId || tree.nodes[parentId].children[0] === nodeId
+}
+
+export function setAlsoAcceptable(tree: MoveTree, nodeId: string, value: boolean): MoveTree {
+  const { alsoAcceptable: _, ...rest } = tree.nodes[nodeId]
+  const node: MoveNode = value ? { ...rest, alsoAcceptable: true } : rest
+  return { ...tree, nodes: { ...tree.nodes, [nodeId]: { ...node, modifiedAt: Date.now() } } }
 }

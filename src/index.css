@@ -395,3 +395,37 @@ button:disabled {
   border-color: var(--accent);
   color: white;
 }
+
+/* Actions for the selected move */
+.move-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+.move-actions-label {
+  font-weight: 600;
+  margin-right: 0.2rem;
+}
+
+.move-actions button {
+  font-size: 0.85rem;
+  padding: 0.3rem 0.6rem;
+}
+
+.move-actions button.selected {
+  border-color: #3fa66b;
+  background: #1f3b2b;
+}
+
+.alt-mark {
+  color: #5fd08a;
+  margin-left: 0.15rem;
+  font-size: 0.85em;
+}
+
+.move.current .alt-mark {
+  color: white;
+}
