@@ -2,10 +2,12 @@ import { createElement, useEffect, useRef, useState } from 'react'
 import { Chessground } from '@lichess-org/chessground'
 import type { Api } from '@lichess-org/chessground/api'
 import type { Key } from '@lichess-org/chessground/types'
+import type { DrawShape } from '@lichess-org/chessground/draw'
 import { Chess, type Square } from 'chess.js'
 import '@lichess-org/chessground/assets/chessground.base.css'
 import '@lichess-org/chessground/assets/chessground.brown.css'
 import '@lichess-org/chessground/assets/chessground.cburnett.css'
+import { parseShape, toggleShape, type Brush } from '../model/shapes'
 
 type Color = 'white' | 'black'
 type PromotionPiece = 'q' | 'r' | 'b' | 'n'
@@ -22,6 +24,32 @@ interface Props {
   /** UCI of the move that led to this position, to highlight it. */
   lastMove?: string
   onMove: (move: PlayedMove) => void
+  /** Drawings for this position, e.g. ["Ge2e4", "Rd4"]. */
+  shapes?: string[]
+  /** Called with the new drawings. Leave out to make drawing impossible. */
+  onShapesChange?: (shapes: string[]) => void
+  /** Draw mode: taps and drags draw instead of moving pieces (for touch screens). */
+  drawMode?: boolean
+  /** Color for new drawings (right-click with Shift/Alt still picks red/blue/yellow). */
+  brush?: Brush
+}
+
+function toDrawShapes(shapes: string[]): DrawShape[] {
+  return shapes.flatMap((s) => {
+    const p = parseShape(s)
+    return p ? [{ orig: p.orig as Key, dest: p.dest as Key | undefined, brush: p.brush }] : []
+  })
+}
+
+/** Lichess convention: right-click + Shift/Ctrl = red, + Alt = blue, both = yellow. */
+function brushFromModifiers(e: PointerEvent, fallback: Brush): Brush {
+  if (e.button !== 2) return fallback
+  const a = e.shiftKey || e.ctrlKey
+  const b = e.altKey || e.metaKey
+  if (a && b) return 'yellow'
+  if (a) return 'red'
+  if (b) return 'blue'
+  return fallback
 }
 
 /** Legal destinations for every piece of the side to move, in chessground's format. */
@@ -35,7 +63,17 @@ function legalDests(chess: Chess): Map<Key, Key[]> {
   return dests
 }
 
-export default function Board({ fen, orientation, lastMove, onMove }: Props) {
+export default function Board({
+  fen,
+  orientation,
+  lastMove,
+  onMove,
+  shapes = [],
+  onShapesChange,
+  drawMode = false,
+  brush = 'green',
+}: Props) {
+  const wrap = useRef<HTMLDivElement>(null)
   const el = useRef<HTMLDivElement>(null)
   const api = useRef<Api | null>(null)
   const [pendingPromotion, setPendingPromotion] = useState<{ from: Square; to: Square } | null>(null)
@@ -45,6 +83,14 @@ export default function Board({ fen, orientation, lastMove, onMove }: Props) {
   onMoveRef.current = onMove
   const fenRef = useRef(fen)
   fenRef.current = fen
+  const shapesRef = useRef(shapes)
+  shapesRef.current = shapes
+  const onShapesChangeRef = useRef(onShapesChange)
+  onShapesChangeRef.current = onShapesChange
+  const drawModeRef = useRef(drawMode)
+  drawModeRef.current = drawMode
+  const brushRef = useRef(brush)
+  brushRef.current = brush
 
   function play(from: Square, to: Square, promotion?: PromotionPiece) {
     const chess = new Chess(fenRef.current)
@@ -77,9 +123,87 @@ export default function Board({ fen, orientation, lastMove, onMove }: Props) {
         },
       },
       draggable: { showGhost: true },
+      // Drawing input is handled below, not by chessground: its own drawing
+      // erases everything on a left click, which would lose annotations.
+      // Shapes are shown through setAutoShapes.
+      drawable: { enabled: false, visible: true },
     })
     return () => api.current?.destroy()
   }, [])
+
+  // Drawing: right-click drag (mouse), or any drag/tap in draw mode (touch).
+  // Same square = circle it; different square = arrow. Repeating removes it.
+  useEffect(() => {
+    const node = wrap.current
+    if (!node) return
+    let start: { key: string; brush: Brush } | null = null
+
+    const keyAt = (e: PointerEvent) => api.current?.getKeyAtDomPos([e.clientX, e.clientY])
+
+    const showPreview = (dest?: string) => {
+      const preview: DrawShape[] =
+        start && dest ? [{ orig: start.key as Key, dest: dest === start.key ? undefined : (dest as Key), brush: start.brush }] : []
+      api.current?.setAutoShapes([...toDrawShapes(shapesRef.current), ...preview])
+    }
+
+    function onDown(e: PointerEvent) {
+      const wantsDraw = e.button === 2 || (drawModeRef.current && e.button === 0)
+      if (!wantsDraw || !onShapesChangeRef.current) return
+      const key = keyAt(e)
+      if (!key) return
+      start = { key, brush: brushFromModifiers(e, brushRef.current) }
+      try {
+        // Keep receiving the pointer even if it leaves the board.
+        node!.setPointerCapture(e.pointerId)
+      } catch {
+        // Not possible for some pointers; drawing still works on the board.
+      }
+      e.preventDefault()
+      showPreview(key)
+    }
+    function onMove(e: PointerEvent) {
+      if (start) showPreview(keyAt(e))
+    }
+    function onUp(e: PointerEvent) {
+      if (!start) return
+      const dest = keyAt(e)
+      const s = start
+      start = null
+      if (dest && onShapesChangeRef.current) {
+        onShapesChangeRef.current(toggleShape(shapesRef.current, s.key, dest === s.key ? undefined : dest, s.brush))
+      } else {
+        showPreview()
+      }
+    }
+    function onCancel() {
+      start = null
+      showPreview()
+    }
+    const noMenu = (e: Event) => e.preventDefault()
+
+    node.addEventListener('pointerdown', onDown, true)
+    node.addEventListener('pointermove', onMove)
+    node.addEventListener('pointerup', onUp)
+    node.addEventListener('pointercancel', onCancel)
+    node.addEventListener('contextmenu', noMenu)
+    return () => {
+      node.removeEventListener('pointerdown', onDown, true)
+      node.removeEventListener('pointermove', onMove)
+      node.removeEventListener('pointerup', onUp)
+      node.removeEventListener('pointercancel', onCancel)
+      node.removeEventListener('contextmenu', noMenu)
+    }
+  }, [])
+
+  // Show the current drawings.
+  useEffect(() => {
+    api.current?.setAutoShapes(toDrawShapes(shapes))
+  }, [shapes])
+
+  // In draw mode the pieces cannot be moved.
+  useEffect(() => {
+    api.current?.set({ viewOnly: drawMode })
+  }, [drawMode])
 
   // Sync the board whenever the position or orientation changes.
   useEffect(() => {
@@ -106,7 +230,7 @@ export default function Board({ fen, orientation, lastMove, onMove }: Props) {
   const promoColor = new Chess(fen).turn() === 'w' ? 'white' : 'black'
 
   return (
-    <div className="board-wrap">
+    <div ref={wrap} className={'board-wrap' + (drawMode ? ' draw-mode' : '')}>
       <div ref={el} className="board" />
       {pendingPromotion && (
         <div className="promotion" onClick={() => choosePromotion(null)}>

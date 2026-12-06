@@ -29,6 +29,10 @@ export interface MoveNode {
    * repertoire choice.
    */
   alsoAcceptable?: boolean
+  /** Text comment on this move (or on the start position, for the root). */
+  comment?: string
+  /** Arrows and circled squares, e.g. "Ge2e4", "Rd4" (see shapes.ts). */
+  shapes?: string[]
 }
 
 /** Records that a node was deleted, so deletions survive merges (SPEC §2, §7.2). */
@@ -231,4 +235,18 @@ export function setAlsoAcceptable(tree: MoveTree, nodeId: string, value: boolean
 /** How many moves on the path from the root to `nodeId` are not saved yet. */
 export function unsavedOnPath(tree: MoveTree, nodeId: string): number {
   return pathTo(tree, nodeId).filter((id) => tree.nodes[id].explored).length
+}
+
+/** Set the comment on a node; an empty comment is removed. */
+export function setComment(tree: MoveTree, nodeId: string, comment: string): MoveTree {
+  const { comment: _, ...rest } = tree.nodes[nodeId]
+  const node: MoveNode = comment.trim() ? { ...rest, comment } : rest
+  return { ...tree, nodes: { ...tree.nodes, [nodeId]: { ...node, modifiedAt: Date.now() } } }
+}
+
+/** Set the drawings on a node; an empty list is removed. */
+export function setShapes(tree: MoveTree, nodeId: string, shapes: string[]): MoveTree {
+  const { shapes: _, ...rest } = tree.nodes[nodeId]
+  const node: MoveNode = shapes.length ? { ...rest, shapes } : rest
+  return { ...tree, nodes: { ...tree.nodes, [nodeId]: { ...node, modifiedAt: Date.now() } } }
 }

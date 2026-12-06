@@ -44,6 +44,19 @@ export default function MoveTreeView({ tree, currentId, onSelect }: Props) {
     )
   }
 
+  /** A move followed by its comment, if any. */
+  function renderMoveWithComment(node: MoveNode, forceNumber: boolean, isMain: boolean): ReactNode[] {
+    const out = [renderMove(node, forceNumber, isMain)]
+    if (node.comment) {
+      out.push(
+        <span key={'c' + node.id} className="comment" onClick={() => onSelect(node.id)}>
+          {node.comment}
+        </span>,
+      )
+    }
+    return out
+  }
+
   /**
    * The continuation below `parent`: its main child, then each sideline
    * in parentheses, then the rest of the main line.
@@ -55,17 +68,17 @@ export default function MoveTreeView({ tree, currentId, onSelect }: Props) {
     while (node.children.length > 0) {
       const [mainId, ...sideIds] = node.children
       const main = tree.nodes[mainId]
-      out.push(renderMove(main, needNumber, true))
+      out.push(...renderMoveWithComment(main, needNumber, true))
       for (const sideId of sideIds) {
         const side = tree.nodes[sideId]
         out.push(
           <span key={'v' + sideId} className="variation">
-            ({spaced([renderMove(side, true, false), ...renderLine(side, false)])})
+            ({spaced([...renderMoveWithComment(side, true, false), ...renderLine(side, false)])})
           </span>,
         )
       }
-      // After a sideline, Black's next move needs its number again ("2... Nc6").
-      needNumber = sideIds.length > 0
+      // After a sideline or comment, Black's next move needs its number again ("2... Nc6").
+      needNumber = sideIds.length > 0 || !!main.comment
       node = main
     }
     return out
@@ -74,6 +87,7 @@ export default function MoveTreeView({ tree, currentId, onSelect }: Props) {
   const root = tree.nodes[tree.rootId]
   return (
     <div className="move-tree">
+      {root.comment && <div className="comment root-comment">{root.comment}</div>}
       {root.children.length === 0 ? (
         <span className="hint">Make a move on the board to start.</span>
       ) : (

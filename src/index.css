@@ -429,3 +429,78 @@ button:disabled {
 .move.current .alt-mark {
   color: white;
 }
+
+/* Annotations */
+.annotations {
+  margin-top: 0.75rem;
+}
+
+.comment-box {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid #44474e;
+  border-radius: 8px;
+  padding: 0.5rem 0.6rem;
+  resize: vertical;
+}
+
+.draw-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.draw-tools button {
+  font-size: 0.85rem;
+  padding: 0.3rem 0.6rem;
+}
+
+.draw-tools button.selected:not(.brush-swatch) {
+  border-color: #3fa66b;
+  background: #1f3b2b;
+}
+
+.brush-swatch {
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0 !important;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+
+.brush-swatch.green { background: #15781b; }
+.brush-swatch.red { background: #882020; }
+.brush-swatch.blue { background: #003088; }
+.brush-swatch.yellow { background: #e68f00; }
+
+.brush-swatch.selected {
+  border-color: white;
+  background-clip: padding-box;
+}
+
+.hint.small {
+  font-size: 0.8rem;
+  margin: 0.4rem 0 0;
+}
+
+.comment {
+  color: #9ecbff;
+  font-size: 0.9em;
+  cursor: pointer;
+  white-space: pre-wrap;
+}
+
+.root-comment {
+  margin-bottom: 0.4rem;
+}
+
+/* In draw mode, dragging on the board must not scroll the page. */
+.board-wrap.draw-mode {
+  touch-action: none;
+  outline: 2px solid #3fa66b;
+  outline-offset: 2px;
+}

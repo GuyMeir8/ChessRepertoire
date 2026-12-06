@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Board, { type PlayedMove } from './Board'
+import AnnotationPanel from './AnnotationPanel'
 import Dialog from './Dialog'
 import MoveTreeView from './MoveTreeView'
 import { getFile, saveTree, type RepertoireFile } from '../model/db'
+import type { Brush } from '../model/shapes'
 import {
   addMove,
   deleteSubtree,
@@ -12,12 +14,16 @@ import {
   moveColor,
   savedPart,
   setAlsoAcceptable,
+  setComment,
+  setShapes,
   subtreeIds,
   unsavedOnPath,
   type MoveNode,
   type MoveTree,
   type Tombstone,
 } from '../model/tree'
+
+const NO_SHAPES: string[] = []
 
 interface Props {
   fileId: string
@@ -54,6 +60,8 @@ function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => vo
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null)
   /** Number of unsaved moves to offer saving when tracking is switched on. */
   const [offerSave, setOfferSave] = useState<number | null>(null)
+  const [drawMode, setDrawMode] = useState(false)
+  const [brush, setBrush] = useState<Brush>('green')
 
   // Autosave: write to storage whenever the saved part of the tree changes.
   // Untracked (explored) moves never trigger a save.
@@ -112,6 +120,18 @@ function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => vo
       const unsaved = unsavedOnPath(tree, currentId)
       if (unsaved > 0) setOfferSave(unsaved)
     }
+  }
+
+  // ---- Annotations (not on unsaved moves: they would be lost) ----
+
+  const canAnnotate = !current.explored
+
+  function changeShapes(shapes: string[]) {
+    setTree((t) => setShapes(t, currentId, shapes))
+  }
+
+  function changeComment(comment: string) {
+    setTree((t) => setComment(t, currentId, comment))
   }
 
   function doToggleAlt() {
@@ -184,6 +204,10 @@ function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => vo
             orientation={orientation}
             lastMove={current.uci || undefined}
             onMove={handleMove}
+            shapes={current.shapes ?? NO_SHAPES}
+            onShapesChange={canAnnotate ? changeShapes : undefined}
+            drawMode={drawMode && canAnnotate}
+            brush={brush}
           />
           <div className="controls">
             <button onClick={goStart} title="Start (Up)">⏮</button>
@@ -219,6 +243,15 @@ function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => vo
           {!tracking && (
             <p className="hint">Exploring: moves in grey italics are not saved.</p>
           )}
+          <AnnotationPanel
+            node={current}
+            drawMode={drawMode}
+            onDrawModeChange={setDrawMode}
+            brush={brush}
+            onBrushChange={setBrush}
+            onCommentChange={changeComment}
+            onClearShapes={() => changeShapes([])}
+          />
         </section>
       </main>
       {offerSave !== null && (
