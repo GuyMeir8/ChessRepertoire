@@ -97,7 +97,7 @@ export function addMove(
 }
 
 /** Turn every explored node from the root down to `nodeId` into a saved one. */
-function markPathSaved(tree: MoveTree, nodeId: string): MoveTree {
+export function markPathSaved(tree: MoveTree, nodeId: string): MoveTree {
   const toSave = pathTo(tree, nodeId).filter((id) => tree.nodes[id].explored)
   if (toSave.length === 0) return tree
   const nodes = { ...tree.nodes }
@@ -226,4 +226,9 @@ export function setAlsoAcceptable(tree: MoveTree, nodeId: string, value: boolean
   const { alsoAcceptable: _, ...rest } = tree.nodes[nodeId]
   const node: MoveNode = value ? { ...rest, alsoAcceptable: true } : rest
   return { ...tree, nodes: { ...tree.nodes, [nodeId]: { ...node, modifiedAt: Date.now() } } }
+}
+
+/** How many moves on the path from the root to `nodeId` are not saved yet. */
+export function unsavedOnPath(tree: MoveTree, nodeId: string): number {
+  return pathTo(tree, nodeId).filter((id) => tree.nodes[id].explored).length
 }

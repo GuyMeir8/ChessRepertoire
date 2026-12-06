@@ -8,10 +8,12 @@ import {
   deleteSubtree,
   isMainChild,
   makeMainLine,
+  markPathSaved,
   moveColor,
   savedPart,
   setAlsoAcceptable,
   subtreeIds,
+  unsavedOnPath,
   type MoveNode,
   type MoveTree,
   type Tombstone,
@@ -50,6 +52,8 @@ function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => vo
   const [tracking, setTracking] = useState(true)
   const [tombstones, setTombstones] = useState<Tombstone[]>(file.tombstones)
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null)
+  /** Number of unsaved moves to offer saving when tracking is switched on. */
+  const [offerSave, setOfferSave] = useState<number | null>(null)
 
   // Autosave: write to storage whenever the saved part of the tree changes.
   // Untracked (explored) moves never trigger a save.
@@ -93,6 +97,21 @@ function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => vo
 
   function doMakeMain() {
     setTree(makeMainLine(tree, currentId, isRepertoireMove))
+  }
+
+  /** Save the line leading to the current move (all its unsaved moves). */
+  function doSaveLine() {
+    setTree(markPathSaved(tree, currentId))
+    setOfferSave(null)
+  }
+
+  /** Switching tracking on while on unsaved moves offers to save them. */
+  function changeTracking(on: boolean) {
+    setTracking(on)
+    if (on) {
+      const unsaved = unsavedOnPath(tree, currentId)
+      if (unsaved > 0) setOfferSave(unsaved)
+    }
   }
 
   function doToggleAlt() {
@@ -154,7 +173,7 @@ function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => vo
         </button>
         <span className="editor-title">{file.name}</span>
         <label className={'track-toggle' + (tracking ? ' on' : '')}>
-          <input type="checkbox" checked={tracking} onChange={(e) => setTracking(e.target.checked)} />
+          <input type="checkbox" checked={tracking} onChange={(e) => changeTracking(e.target.checked)} />
           Track moves {tracking ? 'ON' : 'OFF'}
         </label>
       </header>
@@ -181,6 +200,11 @@ function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => vo
           {canEdit && (
             <div className="move-actions">
               <span className="move-actions-label">{current.san}:</span>
+              {current.explored && (
+                <button className="primary" onClick={doSaveLine} title="Save this move and the unsaved moves leading to it">
+                  Save line
+                </button>
+              )}
               {!isMain && <button onClick={doMakeMain}>Make main line</button>}
               {canMarkAlt && (
                 <button className={current.alsoAcceptable ? 'selected' : ''} onClick={doToggleAlt}>
@@ -197,6 +221,20 @@ function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => vo
           )}
         </section>
       </main>
+      {offerSave !== null && (
+        <Dialog title="Save this line?" onClose={() => setOfferSave(null)}>
+          <p>
+            You are on an unsaved line ({offerSave} {offerSave === 1 ? 'move' : 'moves'} up to {current.san}). Save it
+            to the repertoire?
+          </p>
+          <div className="dialog-buttons">
+            <button onClick={() => setOfferSave(null)}>Not now</button>
+            <button className="primary" onClick={doSaveLine}>
+              Save line
+            </button>
+          </div>
+        </Dialog>
+      )}
       {confirmDelete !== null && (
         <Dialog title="Delete moves?" onClose={() => setConfirmDelete(null)}>
           <p>
