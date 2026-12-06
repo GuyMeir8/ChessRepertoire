@@ -1237,3 +1237,18 @@ button,
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+
+/* No text selection anywhere in the app (holding a move would otherwise
+   select words in the menu that opens under the finger). Typing fields keep it. */
+body {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
