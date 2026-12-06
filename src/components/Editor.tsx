@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Board, { type PlayedMove } from './Board'
 import AnnotationPanel from './AnnotationPanel'
 import QuestionDialog from './QuestionDialog'
+import EnginePanel from './EnginePanel'
+import { Chess } from 'chess.js'
 import Dialog from './Dialog'
 import StartTrainingDialog from './StartTrainingDialog'
 import MoveTreeView from './MoveTreeView'
@@ -85,6 +87,9 @@ function EditorLoaded({
   const [brush, setBrush] = useState<Brush>('green')
   /** Question being written or edited (`question` empty = a new one). */
   const [questionEdit, setQuestionEdit] = useState<{ question?: Question } | null>(null)
+  // The engine stays on or off between visits (it uses battery while on).
+  const [engineOn, setEngineOn] = useState(() => localStorage.getItem('engineOn') === '1')
+  const [bestMove, setBestMove] = useState<string | null>(null)
 
   // Autosave: write to storage whenever the saved part of the tree changes.
   // Untracked (explored) moves never trigger a save.
@@ -173,6 +178,22 @@ function EditorLoaded({
     setTree(setAlsoAcceptable(tree, currentId, !current.alsoAcceptable))
   }
 
+  function toggleEngine(on: boolean) {
+    setEngineOn(on)
+    localStorage.setItem('engineOn', on ? '1' : '0')
+  }
+
+  /** Play a move from an engine line, as if it had been played on the board. */
+  function playUci(uci: string) {
+    const chess = new Chess(current.fen)
+    try {
+      const m = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })
+      handleMove({ san: m.san, uci, fen: chess.fen() })
+    } catch {
+      // The position changed meanwhile; ignore.
+    }
+  }
+
   function handleMove(move: PlayedMove) {
     const result = addMove(tree, currentId, move, !tracking)
     setTree(result.tree)
@@ -246,6 +267,7 @@ function EditorLoaded({
             onShapesChange={canAnnotate ? changeShapes : undefined}
             drawMode={drawMode && canAnnotate}
             brush={brush}
+            hints={engineOn && bestMove ? [bestMove] : undefined}
           />
           <div className="controls">
             <button onClick={goStart} title="Start (Up)">⏮</button>
@@ -258,6 +280,7 @@ function EditorLoaded({
           </div>
         </section>
         <section className="side-panel">
+          <EnginePanel fen={current.fen} on={engineOn} onToggle={toggleEngine} onPlay={playUci} onBestMove={setBestMove} />
           <MoveTreeView tree={tree} currentId={currentId} onSelect={setCurrentId} />
           {canEdit && (
             <div className="move-actions">

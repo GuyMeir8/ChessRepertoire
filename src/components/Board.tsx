@@ -38,6 +38,14 @@ interface Props {
   resetKey?: number
   /** Square taps (e.g. answering a square question). Use with interactive=false. */
   onSquareClick?: (square: string) => void
+  /** Hint arrows that are shown but not part of the drawings (e.g. the engine's best move), as UCI. */
+  hints?: string[]
+}
+
+const NO_HINTS: string[] = []
+
+function hintShapes(hints: string[]): DrawShape[] {
+  return hints.map((u) => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush: 'paleBlue' }))
 }
 
 function toDrawShapes(shapes: string[]): DrawShape[] {
@@ -81,6 +89,7 @@ export default function Board({
   interactive = true,
   resetKey = 0,
   onSquareClick,
+  hints = NO_HINTS,
 }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const el = useRef<HTMLDivElement>(null)
@@ -94,6 +103,8 @@ export default function Board({
   fenRef.current = fen
   const shapesRef = useRef(shapes)
   shapesRef.current = shapes
+  const hintsRef = useRef(hints)
+  hintsRef.current = hints
   const onShapesChangeRef = useRef(onShapesChange)
   onShapesChangeRef.current = onShapesChange
   const drawModeRef = useRef(drawMode)
@@ -154,7 +165,7 @@ export default function Board({
     const showPreview = (dest?: string) => {
       const preview: DrawShape[] =
         start && dest ? [{ orig: start.key as Key, dest: dest === start.key ? undefined : (dest as Key), brush: start.brush }] : []
-      api.current?.setAutoShapes([...toDrawShapes(shapesRef.current), ...preview])
+      api.current?.setAutoShapes([...hintShapes(hintsRef.current), ...toDrawShapes(shapesRef.current), ...preview])
     }
 
     function onDown(e: PointerEvent) {
@@ -214,10 +225,10 @@ export default function Board({
     }
   }, [])
 
-  // Show the current drawings.
+  // Show the current drawings (and hint arrows underneath).
   useEffect(() => {
-    api.current?.setAutoShapes(toDrawShapes(shapes))
-  }, [shapes])
+    api.current?.setAutoShapes([...hintShapes(hints), ...toDrawShapes(shapes)])
+  }, [shapes, hints])
 
   // In draw mode the pieces cannot be moved.
   useEffect(() => {

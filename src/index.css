@@ -946,3 +946,87 @@ button,
   font-size: 0.85rem;
   color: #c4c7cc;
 }
+
+/* Engine */
+.engine-panel {
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 0.6rem 0.7rem;
+  margin-bottom: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.engine-header {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.engine-header button.selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+
+.engine-eval {
+  font-weight: 700;
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.eval-bar {
+  height: 0.5rem;
+  border-radius: 3px;
+  background: #3a3c41;
+  overflow: hidden;
+}
+
+.eval-white {
+  height: 100%;
+  background: #eeeeee;
+  transition: width 0.4s ease;
+}
+
+.engine-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.engine-line {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  text-align: left;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.9rem;
+}
+
+.engine-score {
+  flex: 0 0 3.4rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.engine-moves {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* Long engine lines are cut off with "…" rather than widening the page. */
+@media (max-width: 800px) {
+  .side-panel {
+    align-self: stretch;
+  }
+}
+
+.engine-panel,
+.engine-line {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}

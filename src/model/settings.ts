@@ -12,12 +12,18 @@ export interface AppSettings {
   newPerDay: number
   /** Shown as "last edited on". */
   deviceName: string
+  /** Engine: number of best lines shown. */
+  engineLines: number
+  /** Engine: depth to search to; 0 = until switched off. */
+  engineDepth: number
 }
 
 export const DEFAULT_SETTINGS: Omit<AppSettings, 'deviceName'> = {
   replayPlies: 4,
   order: 'follow',
   newPerDay: 20,
+  engineLines: 3,
+  engineDepth: 22,
 }
 
 export async function loadSettings(): Promise<AppSettings> {

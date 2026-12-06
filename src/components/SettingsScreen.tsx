@@ -101,6 +101,35 @@ export default function SettingsScreen({ onBack }: Props) {
       </section>
 
       <section className="setting">
+        <h2>Engine</h2>
+        <p className="hint small">Lines shown by Stockfish in the editor.</p>
+        <div className="segmented">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button key={n} className={settings.engineLines === n ? 'selected' : ''} onClick={() => update({ engineLines: n })}>
+              {n}
+            </button>
+          ))}
+        </div>
+        <p className="hint small">
+          How deep it searches. Deeper is stronger but slower and uses more battery; “No limit” thinks until you move on.
+        </p>
+        <div className="segmented">
+          {[
+            { v: 16, l: '16' },
+            { v: 20, l: '20' },
+            { v: 22, l: '22' },
+            { v: 26, l: '26' },
+            { v: 30, l: '30' },
+            { v: 0, l: 'No limit' },
+          ].map((o) => (
+            <button key={o.v} className={settings.engineDepth === o.v ? 'selected' : ''} onClick={() => update({ engineDepth: o.v })}>
+              {o.l}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="setting">
         <h2>Backup</h2>
         <p className="hint small">
           One file with every repertoire and your training progress. Keep a copy somewhere safe (email it to yourself

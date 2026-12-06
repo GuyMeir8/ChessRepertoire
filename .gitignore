@@ -36,3 +36,6 @@ dist-ssr
 
 # Built Android app copies
 /apk/
+
+# Stockfish engine, copied from node_modules by scripts/copy-engine.mjs
+/public/stockfish/

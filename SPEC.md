@@ -62,6 +62,7 @@ No cloud sync. Devices exchange files manually (see §7).
 - Edit: delete a move (and everything after it), promote a variation to main line, mark a move as an also-acceptable alternative.
 - Annotations per move: text comment, arrows, highlighted squares.
 - Bottom panel tabs: **Engine** (toggle; eval bar, best lines) and **Explorer** (move frequencies, W/D/L %, masters games; requires internet + token).
+  - Engine (built): Stockfish 19 "lite" single-threaded WebAssembly build (about 1.9 MB, no special server headers needed, so it also runs in the Android app). Shown above the move list: on/off switch (remembered), evaluation, depth, eval bar, best lines in chess notation, and a pale blue arrow for the best move. Tapping a line plays its first move (added to the repertoire if Track Moves is on). Not shown during training. The engine files are copied from `node_modules` into `public/stockfish` by `scripts/copy-engine.mjs` before every dev/build run (not stored in git).
 
 ---
 
@@ -145,7 +146,7 @@ No cloud sync. Devices exchange files manually (see §7).
 - Daily notification time (Android)
 - Lichess personal token (stored locally only; never exported)
 - Device name (used in "last edited on")
-- Engine: depth / number of lines
+- Engine: number of lines (1–5, default 3) and search depth (16–30 or no limit, default 22)
 
 ---
 
