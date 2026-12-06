@@ -504,3 +504,20 @@ button:disabled {
   outline: 2px solid #3fa66b;
   outline-offset: 2px;
 }
+
+/* Phones: a long press on the board (e.g. while scrolling) must not select
+   it (blue tint), flash a tap highlight, or open the image/copy menu. */
+.board-column,
+.board-wrap,
+.board-wrap * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Same tap flash on buttons and moves. */
+button,
+.move {
+  -webkit-tap-highlight-color: transparent;
+}
