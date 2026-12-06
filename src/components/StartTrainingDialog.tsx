@@ -45,7 +45,7 @@ export default function StartTrainingDialog({ fileId, scopeNodeId, scopeLabel, i
         <span className="hint small">
           {mode === 'review'
             ? 'Positions that are due, scheduled by spaced repetition.'
-            : 'All positions, repeated until you stop. Does not change your review schedule.'}
+            : 'Every position once, in random order; missed ones come back until you get them right. Does not change your review schedule.'}
         </span>
       </div>
       {scopeNodeId && (

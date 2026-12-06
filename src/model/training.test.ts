@@ -64,18 +64,18 @@ describe('chooseNext', () => {
 describe('recordAnswer: review', () => {
   it('removes answered cards and finishes when empty', () => {
     let s = createSession('f', 'review', null, [ids[0], ids[1]])
-    s = recordAnswer(s, ids[0], true, ids)
-    s = recordAnswer(s, ids[1], true, ids)
+    s = recordAnswer(s, ids[0], true)
+    s = recordAnswer(s, ids[1], true)
     expect(isFinished(s)).toBe(true)
     expect(s.stats).toEqual({ asked: 2, firstTryCorrect: 2, failed: [] })
   })
 
   it('asks a failed card once more at the end', () => {
     let s = createSession('f', 'review', null, [ids[0], ids[1]])
-    s = recordAnswer(s, ids[0], false, ids)
+    s = recordAnswer(s, ids[0], false)
     expect(s.queue).toEqual([ids[1], ids[0]])
-    s = recordAnswer(s, ids[1], true, ids)
-    s = recordAnswer(s, ids[0], false, ids) // failed again: not requeued a second time
+    s = recordAnswer(s, ids[1], true)
+    s = recordAnswer(s, ids[0], false) // failed again: not requeued a second time
     expect(isFinished(s)).toBe(true)
     expect(s.stats.failed).toEqual([ids[0]])
     expect(s.stats.asked).toBe(3)
@@ -83,19 +83,17 @@ describe('recordAnswer: review', () => {
 })
 
 describe('recordAnswer: drill', () => {
-  it('keeps wrong cards in the queue and refills when the round is done', () => {
+  it('brings wrong cards back later and ends when all are answered correctly', () => {
     let s = createSession('f', 'drill', null, [ids[0], ids[1]], seq(0))
     const first = s.queue[0]
     const second = s.queue[1]
-    s = recordAnswer(s, first, false, [ids[0], ids[1]])
+    s = recordAnswer(s, first, false)
     expect(s.queue).toEqual([second, first])
-    s = recordAnswer(s, second, true, [ids[0], ids[1]])
-    s = recordAnswer(s, first, true, [ids[0], ids[1]], seq(0))
-    expect(s.round).toBe(2)
-    expect(s.queue).toHaveLength(2)
-    // The card just answered is not first in the new round.
-    expect(s.queue[0]).not.toBe(first)
+    s = recordAnswer(s, second, true)
     expect(isFinished(s)).toBe(false)
+    s = recordAnswer(s, first, true)
+    expect(isFinished(s)).toBe(true)
+    expect(s.stats).toEqual({ asked: 3, firstTryCorrect: 2, failed: [first] })
   })
 })
 
@@ -125,7 +123,7 @@ describe('chooseNext with questions', () => {
     const nf3 = nodeAt(qtree, ['e4', 'e5', 'Nf3'])
     let s = createSession('f', 'review', null, all)
     s = startCard(s, { cardId: 'f|q|a', nodeId: nf3, followed: true })
-    s = recordAnswer(s, 'f|q|a', false, all) // back in the queue
+    s = recordAnswer(s, 'f|q|a', false) // back in the queue
     const next = chooseNext(s, { tree: qtree, cards: qmap, order: 'follow' }, nf3)!
     expect(next.cardId).not.toBe('f|q|a')
     expect(next.followed).toBe(true)

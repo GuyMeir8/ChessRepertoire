@@ -70,7 +70,7 @@ No cloud sync. Devices exchange files manually (see §7).
 
 ### 5.1 Modes
 - **Review (SRS)**: only cards that are due, scheduled by FSRS. Right first time = *Good*, wrong = *Again* (no Hard/Easy buttons). Never-reviewed positions are introduced at most **New positions per day** per repertoire (setting, default 20), earliest moves first. A card failed in a session is asked once more at the end of that session (not graded again).
-- **Drill**: random queue over the chosen scope; a card leaves the queue when answered correctly; a wrongly answered card stays in the queue and comes back later in the round; when the queue is empty a new round refills it with all cards in scope, until the user stops. Drill results do *not* affect SRS scheduling (configurable later if desired).
+- **Drill**: every card in the chosen scope once, in random order; a wrongly answered card stays in the queue and comes back later in the session until answered correctly. The session ends when the queue is empty; the summary offers **Drill again** (same repertoire and scope). Drill results do *not* affect SRS scheduling (configurable later if desired). (Changed 2026-12-06: Drill used to refill and loop until stopped.)
 
 ### 5.2 Scope
 - Whole file, or everything below a chosen position node.

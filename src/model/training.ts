@@ -30,8 +30,6 @@ export interface TrainingSession {
   queue: string[]
   /** Review: cards already put back once after a failure. */
   requeued: string[]
-  /** Drill: current round, starting at 1. */
-  round: number
   startedAt: number
   /** Time actually spent training (ms), excluding time away. */
   activeMs: number
@@ -75,7 +73,6 @@ export function createSession(
     scopeNodeId,
     queue: mode === 'drill' ? shuffle(queueCardIds, rng) : [...queueCardIds],
     requeued: [],
-    round: 1,
     startedAt: now,
     activeMs: 0,
     stats: { asked: 0, firstTryCorrect: 0, failed: [] },
@@ -150,43 +147,29 @@ export function startCard(session: TrainingSession, next: NextCard): TrainingSes
 
 /**
  * Record the first answer to the current card (retries after a wrong answer
- * are not recorded). `allCardIds` refills the queue for a new Drill round.
+ * are not recorded).
  */
-export function recordAnswer(
-  session: TrainingSession,
-  cardId: string,
-  correct: boolean,
-  allCardIds: string[],
-  rng: Rng = Math.random,
-): TrainingSession {
+export function recordAnswer(session: TrainingSession, cardId: string, correct: boolean): TrainingSession {
   const stats: SessionStats = {
     asked: session.stats.asked + 1,
     firstTryCorrect: session.stats.firstTryCorrect + (correct ? 1 : 0),
     failed: correct || session.stats.failed.includes(cardId) ? session.stats.failed : [...session.stats.failed, cardId],
   }
-  let queue = session.queue.filter((id) => id !== cardId)
+  const queue = session.queue.filter((id) => id !== cardId)
   let requeued = session.requeued
-  let round = session.round
-
   if (session.mode === 'drill') {
-    // Wrong: stays in the queue, asked again later this round.
+    // Wrong: stays in the queue and comes back later in the session.
     if (!correct) queue.push(cardId)
-    if (queue.length === 0) {
-      round += 1
-      queue = shuffle(allCardIds, rng)
-      // Avoid asking the same card twice in a row across rounds.
-      if (queue.length > 1 && queue[0] === cardId) queue.push(queue.shift()!)
-    }
   } else if (!correct && !requeued.includes(cardId)) {
     // Review: a failed card comes back once at the end of the session.
     queue.push(cardId)
     requeued = [...requeued, cardId]
   }
 
-  return { ...session, stats, queue, requeued, round }
+  return { ...session, stats, queue, requeued }
 }
 
-/** Review sessions end when the queue is empty; Drill runs until stopped. */
+/** A session ends when every card has been answered (Drill: answered correctly). */
 export function isFinished(session: TrainingSession): boolean {
   return session.queue.length === 0
 }

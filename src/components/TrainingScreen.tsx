@@ -3,7 +3,7 @@ import Board, { type PlayedMove } from './Board'
 import { getFile, type RepertoireFile } from '../model/db'
 import { checkAnswer, checkQuestion, deriveCards, questionAnswerText, sideToMove, type Card, type MoveCard, type QuestionCard } from '../model/cards'
 import { loadSettings, type AppSettings } from '../model/settings'
-import { clearActiveSession, loadActiveSession, saveActiveSession } from '../model/sessionStore'
+import { clearActiveSession, loadActiveSession, saveActiveSession, startTraining } from '../model/sessionStore'
 import { dueSoon, gradeCard } from '../model/srs'
 import { chooseNext, recordAnswer, startCard, type NextCard, type TrainingSession } from '../model/training'
 import { pathTo, type MoveNode, type MoveTree } from '../model/tree'
@@ -13,6 +13,8 @@ interface Props {
   onExit: () => void
   /** End training and open the editor at a position. */
   onOpenPosition: (fileId: string, nodeId: string) => void
+  /** A new session has been started from the summary: show it. */
+  onRestart: () => void
 }
 
 /** 'answered': a question was answered wrong; the answer is shown until Continue. */
@@ -65,7 +67,7 @@ function formatDuration(ms: number): string {
   return m > 0 ? `${m} min ${s} s` : `${s} s`
 }
 
-export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
+export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Props) {
   const [phase, setPhase] = useState<Phase>('loading')
   const [error, setError] = useState('')
   const [file, setFile] = useState<RepertoireFile | null>(null)
@@ -79,6 +81,7 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
   const [nextDue, setNextDue] = useState<number | null>(null)
   /** Current answer to a question: option indexes or squares. */
   const [picked, setPicked] = useState<(number | string)[]>([])
+  const [restartError, setRestartError] = useState('')
 
   // Values the async flow needs without waiting for a re-render.
   const sessionRef = useRef<TrainingSession | null>(null)
@@ -229,12 +232,11 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
     if (!card || card.kind !== 'move') return
     const node = file.tree.nodes[s.current.nodeId]
     const result = checkAnswer(card, move.uci)
-    const allIds = cards.map((c) => c.cardId)
 
     if (result === 'wrong') {
       if (!failedThisCard.current) {
         failedThisCard.current = true
-        await persist(recordAnswer(s, card.cardId, false, allIds))
+        await persist(recordAnswer(s, card.cardId, false))
         if (s.mode === 'review') await gradeCard(file.fileId, card.cardId, false)
       }
       // Put the piece back and show the repertoire move(s).
@@ -263,7 +265,7 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
       // A retry after a wrong answer: no new grade, just continue.
       setFeedback({ kind: 'retry-ok', text: 'That’s it.', comment: child?.comment })
     } else {
-      await persist(recordAnswer(s, card.cardId, true, allIds))
+      await persist(recordAnswer(s, card.cardId, true))
       if (s.mode === 'review') await gradeCard(file.fileId, card.cardId, true)
       if (result === 'alternative') {
         const main = card.mainMoves.map((u) => sanFor(file.tree, card, u)).join(' or ')
@@ -289,7 +291,7 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
     const q = card.question
     const correct = checkQuestion(q, answer)
     setPicked(answer)
-    await persist(recordAnswer(s, card.cardId, correct, cards.map((c) => c.cardId)))
+    await persist(recordAnswer(s, card.cardId, correct))
     if (s.mode === 'review') await gradeCard(file.fileId, card.cardId, correct)
     // The line goes on from the position the question was about.
     answeredNodeRef.current = s.current.nodeId
@@ -318,6 +320,14 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
       return
     }
     setPicked((p) => (p.includes(value) ? p.filter((x) => x !== value) : [...p, value]))
+  }
+
+  /** Start the same Drill (same repertoire and positions) again. */
+  async function drillAgain() {
+    if (!session || !settings) return
+    const result = await startTraining(session.fileId, 'drill', session.scopeNodeId, settings.newPerDay)
+    if (result.ok) onRestart()
+    else setRestartError(result.reason)
   }
 
   async function stopAndOpen() {
@@ -377,8 +387,8 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
             </div>
           ) : (
             <div>
-              <span className="stat-value">{session.round - 1}</span>
-              <span className="stat-label">rounds completed</span>
+              <span className="stat-value">{failed.length}</span>
+              <span className="stat-label">missed</span>
             </div>
           )}
         </div>
@@ -409,7 +419,13 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
             </ul>
           </>
         )}
+        {restartError && <p className="notice">{restartError}</p>}
         <div className="dialog-buttons">
+          {session.mode === 'drill' && (
+            <button onClick={drillAgain} title="Drill the same positions once more">
+              Drill again
+            </button>
+          )}
           <button className="primary" onClick={onExit}>
             Done
           </button>
@@ -437,7 +453,6 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
           {modeLabel} · {file.name}
         </span>
         <span className="training-count">
-          {session.mode === 'drill' ? `Round ${session.round} · ` : ''}
           {remaining} left
         </span>
       </header>

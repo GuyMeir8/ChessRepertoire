@@ -29,6 +29,8 @@ function loadScreen(): Screen {
 
 function App() {
   const [screen, setScreen] = useState<Screen>(loadScreen)
+  /** Bumped to start the training screen afresh (e.g. "Drill again"). */
+  const [trainingRun, setTrainingRun] = useState(0)
 
   useEffect(() => {
     requestPersistentStorage()
@@ -56,7 +58,9 @@ function App() {
     case 'training':
       return (
         <TrainingScreen
+          key={trainingRun}
           onExit={toList}
+          onRestart={() => setTrainingRun((n) => n + 1)}
           onOpenPosition={(fileId, nodeId) => setScreen({ kind: 'editor', fileId, nodeId })}
         />
       )
