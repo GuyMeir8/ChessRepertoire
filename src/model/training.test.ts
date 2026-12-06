@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { deriveCards, type MoveCard } from './cards'
+import { deriveCards, type Card } from './cards'
 import { chooseNext, createSession, isFinished, recordAnswer, startCard } from './training'
 import { nodeAt, treeFrom } from '../test/treeHelpers'
+import { setQuestions } from './tree'
 
 // Deterministic "random" numbers for tests.
 function seq(...values: number[]) {
@@ -12,7 +13,7 @@ function seq(...values: number[]) {
 // White repertoire: 1.e4 e5 2.Nf3 Nc6 3.Bb5, with 1...c5 2.Nf3 d6 3.d4
 const tree = treeFrom(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], ['e4', 'c5', 'Nf3', 'd6', 'd4'])
 const cards = deriveCards('f', tree, 'white')
-const cardMap = new Map<string, MoveCard>(cards.map((c) => [c.cardId, c]))
+const cardMap = new Map<string, Card>(cards.map((c) => [c.cardId, c]))
 const ids = cards.map((c) => c.cardId)
 const cardAt = (sans: string[]) => cards.find((c) => c.nodeIds.includes(nodeAt(tree, sans)))!.cardId
 
@@ -103,5 +104,41 @@ describe('startCard', () => {
     const s = createSession('f', 'review', null, ids)
     const next = chooseNext(s, { tree, cards: cardMap, order: 'random' })!
     expect(startCard(s, next).current).toEqual({ cardId: next.cardId, nodeId: next.nodeId })
+  })
+})
+
+describe('chooseNext with questions', () => {
+  // A question on 2.Nf3 (asked right after playing it), and on 2...Nc6.
+  let qtree = setQuestions(tree, nodeAt(tree, ['e4', 'e5', 'Nf3']), [{ id: 'a', kind: 'squares', prompt: 'Which pawn does Nf3 attack?', squares: ['e5'] }])
+  qtree = setQuestions(qtree, nodeAt(qtree, ['e4', 'e5', 'Nf3', 'Nc6']), [{ id: 'b', kind: 'squares', prompt: 'Where now?', squares: ['b5'] }])
+  const qcards = deriveCards('f', qtree, 'white')
+  const qmap = new Map<string, Card>(qcards.map((c) => [c.cardId, c]))
+  const all = qcards.map((c) => c.cardId)
+
+  it('asks a question on the move just played before going on', () => {
+    const s = createSession('f', 'review', null, all)
+    const next = chooseNext(s, { tree: qtree, cards: qmap, order: 'follow' }, nodeAt(qtree, ['e4', 'e5', 'Nf3']))!
+    expect(next).toMatchObject({ cardId: 'f|q|a', followed: true })
+  })
+
+  it('does not repeat a question at once after a mistake', () => {
+    const nf3 = nodeAt(qtree, ['e4', 'e5', 'Nf3'])
+    let s = createSession('f', 'review', null, all)
+    s = startCard(s, { cardId: 'f|q|a', nodeId: nf3, followed: true })
+    s = recordAnswer(s, 'f|q|a', false, all) // back in the queue
+    const next = chooseNext(s, { tree: qtree, cards: qmap, order: 'follow' }, nf3)!
+    expect(next.cardId).not.toBe('f|q|a')
+    expect(next.followed).toBe(true)
+  })
+
+  it('asks the question on the reply before the move there', () => {
+    const s = createSession('f', 'review', null, all.filter((id) => id !== 'f|q|a'))
+    const next = chooseNext(s, { tree: qtree, cards: qmap, order: 'follow' }, nodeAt(qtree, ['e4', 'e5', 'Nf3']))!
+    expect(next).toEqual({ cardId: 'f|q|b', nodeId: nodeAt(qtree, ['e4', 'e5', 'Nf3', 'Nc6']), followed: true })
+    // After answering it, the move card at the same position comes next.
+    const s2 = { ...s, queue: s.queue.filter((id) => id !== 'f|q|b') }
+    const after = chooseNext(s2, { tree: qtree, cards: qmap, order: 'follow' }, next.nodeId)!
+    expect(after).toMatchObject({ nodeId: next.nodeId, followed: true })
+    expect(qmap.get(after.cardId)?.kind).toBe('move')
   })
 })

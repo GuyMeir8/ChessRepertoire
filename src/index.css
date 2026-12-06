@@ -816,3 +816,133 @@ button,
   max-height: calc(100svh - 2rem);
   overflow-y: auto;
 }
+
+/* Questions */
+.question-mark {
+  margin-left: 0.25rem;
+  padding: 0 0.25rem;
+  border-radius: 3px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-style: normal;
+  vertical-align: 0.1rem;
+  color: #1e1f22;
+  background: #e0b84a;
+}
+
+.questions {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.questions-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.9rem;
+  color: #c4c7cc;
+}
+
+.question-item {
+  text-align: left;
+  padding: 0.5rem 0.7rem;
+}
+
+.question-kind-tag {
+  font-size: 0.75rem;
+  color: #e0b84a;
+  margin-right: 0.3rem;
+}
+
+.question-kind {
+  margin-bottom: 0.9rem;
+}
+
+.question-prompt {
+  font: inherit;
+  font-size: 1rem;
+  color: inherit;
+  background: #1e1f22;
+  border: 1px solid #44474e;
+  border-radius: 6px;
+  padding: 0.5rem 0.6rem;
+  resize: vertical;
+}
+
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.option-row input[type='checkbox'] {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex: 0 0 auto;
+}
+
+.option-row input:not([type='checkbox']) {
+  flex: 1;
+  min-width: 0;
+}
+
+.add-option {
+  align-self: flex-start;
+}
+
+.question-board {
+  width: min(100%, 20rem);
+  align-self: center;
+  margin-top: 0.4rem;
+}
+
+.dialog-buttons .push-left {
+  margin-right: auto;
+}
+
+.question-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.question-text {
+  font-size: 1.05rem;
+}
+
+.question-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.question-options button {
+  text-align: left;
+  padding: 0.55rem 0.8rem;
+}
+
+.question-options button.selected {
+  border-color: var(--accent);
+  background: #2b3550;
+}
+
+.question-options button.right {
+  border-color: #3fa66b;
+  background: #1f3b2b;
+  opacity: 1;
+}
+
+.question-options button.wrong {
+  border-color: #d9534f;
+  background: #3d2222;
+  opacity: 1;
+}
+
+.failure-question {
+  display: block;
+  font-size: 0.85rem;
+  color: #c4c7cc;
+}

@@ -1,10 +1,25 @@
 // PGN import and export (SPEC §7.1).
 // Drawings use the standard [%cal ...] (arrows) and [%csl ...] (squares)
 // comment commands that Lichess and ChessBase read. "Also acceptable" moves
-// are marked with our own [%alt] command, which other apps ignore.
+// are marked with our own [%alt] command, and custom questions with
+// [%q <question as URL-encoded JSON>] (no "}" or "]" inside); other apps
+// ignore both.
 
 import { Chess } from 'chess.js'
-import { addMove, createTree, positionKey, savedPart, setAlsoAcceptable, setComment, setShapes, START_FEN, type MoveNode, type MoveTree } from './tree'
+import {
+  addMove,
+  createTree,
+  positionKey,
+  savedPart,
+  setAlsoAcceptable,
+  setComment,
+  setQuestions,
+  setShapes,
+  START_FEN,
+  type MoveNode,
+  type MoveTree,
+  type Question,
+} from './tree'
 import { parseShape } from './shapes'
 import type { RepColor } from './db'
 
@@ -35,6 +50,7 @@ function commentFor(node: MoveNode): string {
   if (arrows.length) parts.push(`[%cal ${arrows.join(',')}]`)
   if (squares.length) parts.push(`[%csl ${squares.join(',')}]`)
   if (node.alsoAcceptable) parts.push('[%alt]')
+  for (const q of node.questions ?? []) parts.push(`[%q ${encodeURIComponent(JSON.stringify(q))}]`)
   return parts.length ? `{${parts.join(' ')}}` : ''
 }
 
@@ -179,10 +195,32 @@ interface ParsedComment {
   text: string
   shapes: string[]
   alt: boolean
+  questions: Question[]
+}
+
+/** A question read from a PGN, or null if it is not a valid one. */
+export function parseQuestion(data: unknown): Question | null {
+  const q = data as Partial<Question> & Record<string, unknown>
+  if (!q || typeof q.id !== 'string' || typeof q.prompt !== 'string') return null
+  if (q.kind === 'choice') {
+    const options = q.options as unknown
+    const correct = q.correct as unknown
+    if (!Array.isArray(options) || !options.every((o) => typeof o === 'string')) return null
+    if (!Array.isArray(correct) || !correct.every((i) => Number.isInteger(i) && i >= 0 && i < options.length)) return null
+    if (correct.length === 0) return null
+    return { id: q.id, kind: 'choice', prompt: q.prompt, options, correct }
+  }
+  if (q.kind === 'squares') {
+    const squares = q.squares as unknown
+    if (!Array.isArray(squares) || squares.length === 0 || !squares.every((x) => typeof x === 'string' && /^[a-h][1-8]$/.test(x))) return null
+    return { id: q.id, kind: 'squares', prompt: q.prompt, squares }
+  }
+  return null
 }
 
 function parseComment(raw: string): ParsedComment {
   const shapes: string[] = []
+  const questions: Question[] = []
   let alt = false
   const text = raw
     .replace(/\[%(\w+)([^\]]*)\]/g, (_, cmd: string, args: string) => {
@@ -190,13 +228,20 @@ function parseComment(raw: string): ParsedComment {
         for (const s of args.split(',').map((x) => x.trim())) if (parseShape(s)) shapes.push(s)
       } else if (cmd === 'alt') {
         alt = true
+      } else if (cmd === 'q') {
+        try {
+          const q = parseQuestion(JSON.parse(decodeURIComponent(args.trim())))
+          if (q) questions.push(q)
+        } catch {
+          // A damaged question is skipped.
+        }
       }
       return '' // other commands (clock, eval, ...) are dropped
     })
     .replace(/[ \t]+/g, ' ')
     .replace(/ *\n */g, '\n')
     .trim()
-  return { text, shapes, alt }
+  return { text, shapes, alt, questions }
 }
 
 export interface PgnImport {
@@ -272,6 +317,11 @@ export function importPgn(text: string): PgnImport {
       tree = setShapes(tree, nodeId, merged)
     }
     if (c.alt && node.parentId) tree = setAlsoAcceptable(tree, nodeId, true)
+    if (c.questions.length) {
+      const existing = tree.nodes[nodeId].questions ?? []
+      const added = c.questions.filter((q) => !existing.some((e) => e.id === q.id))
+      if (added.length) tree = setQuestions(tree, nodeId, [...existing, ...added])
+    }
   }
 
   games.forEach((game, index) => {
@@ -316,7 +366,7 @@ export function importPgn(text: string): PgnImport {
       } else if (tok.t === 'comment') {
         if (broken) continue
         const c = parseComment(tok.text)
-        if (!c.text && !c.shapes.length && !c.alt) continue
+        if (!c.text && !c.shapes.length && !c.alt && !c.questions.length) continue
         // Before the first move of a game: about the start position.
         // Before the first move of a variation: about that variation's first move.
         if (!started && stack.length === 0) addComment(tree.rootId, c)

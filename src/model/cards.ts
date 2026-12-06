@@ -3,11 +3,14 @@
 // A move card is one position (by position key) where it is the repertoire
 // side's turn and the repertoire has a move there. Transpositions (several
 // nodes reaching the same position) share one card.
+//
+// A question card is one custom question attached to a move (SPEC §6).
 
 import type { RepColor } from './db'
-import { positionKey, subtreeIds, type MoveNode, type MoveTree } from './tree'
+import { positionKey, subtreeIds, type MoveNode, type MoveTree, type Question } from './tree'
 
 export interface MoveCard {
+  kind: 'move'
   /** `${fileId}|${positionKey}` — stable as long as the position exists. */
   cardId: string
   posKey: string
@@ -20,6 +23,22 @@ export interface MoveCard {
   acceptedMoves: string[]
   /** Shortest ply at which this position appears (for ordering new cards). */
   ply: number
+}
+
+export interface QuestionCard {
+  kind: 'question'
+  /** `${fileId}|q|${questionId}` */
+  cardId: string
+  question: Question
+  /** The node the question is attached to (one node; a list to match move cards). */
+  nodeIds: [string]
+  ply: number
+}
+
+export type Card = MoveCard | QuestionCard
+
+export function questionCardId(fileId: string, questionId: string): string {
+  return `${fileId}|q|${questionId}`
 }
 
 /** Side to move in a FEN. */
@@ -37,17 +56,22 @@ export function cardIdFor(fileId: string, fen: string): string {
 }
 
 /**
- * All move cards in a (saved) tree. Explored nodes are ignored.
- * With `scopeNodeId`, only positions at or below that node.
+ * All cards in a (saved) tree: move cards, then question cards. Explored
+ * nodes are ignored. With `scopeNodeId`, only positions at or below that node.
  */
-export function deriveCards(fileId: string, tree: MoveTree, color: RepColor, scopeNodeId?: string | null): MoveCard[] {
+export function deriveCards(fileId: string, tree: MoveTree, color: RepColor, scopeNodeId?: string | null): Card[] {
   const inScope = scopeNodeId ? new Set(subtreeIds(tree, scopeNodeId)) : null
   const byKey = new Map<string, MoveCard>()
+
+  const questions: QuestionCard[] = []
 
   const nodes = Object.values(tree.nodes).sort((a, b) => a.ply - b.ply)
   for (const node of nodes) {
     if (node.explored) continue
     if (inScope && !inScope.has(node.id)) continue
+    for (const q of node.questions ?? []) {
+      questions.push({ kind: 'question', cardId: questionCardId(fileId, q.id), question: q, nodeIds: [node.id], ply: node.ply })
+    }
     if (!isRepertoireTurn(node.fen, color)) continue
     const children = node.children.map((id) => tree.nodes[id]).filter((c): c is MoveNode => !!c && !c.explored)
     if (children.length === 0) continue
@@ -56,6 +80,7 @@ export function deriveCards(fileId: string, tree: MoveTree, color: RepColor, sco
     let card = byKey.get(key)
     if (!card) {
       card = {
+        kind: 'move',
         cardId: `${fileId}|${key}`,
         posKey: key,
         fen: node.fen,
@@ -75,7 +100,12 @@ export function deriveCards(fileId: string, tree: MoveTree, color: RepColor, sco
       }
     }
   }
-  return [...byKey.values()]
+  return [...byKey.values(), ...questions]
+}
+
+/** Only the move cards. */
+export function moveCards(cards: Card[]): MoveCard[] {
+  return cards.filter((c): c is MoveCard => c.kind === 'move')
 }
 
 /** How a played move compares with the card. */
@@ -85,4 +115,16 @@ export function checkAnswer(card: MoveCard, uci: string): AnswerResult {
   if (card.mainMoves.includes(uci)) return 'correct'
   if (card.acceptedMoves.includes(uci)) return 'alternative'
   return 'wrong'
+}
+
+/** Answer to a question: option indexes (choice) or squares (squares). */
+export function checkQuestion(q: Question, answer: (number | string)[]): boolean {
+  const expected: (number | string)[] = q.kind === 'choice' ? q.correct : q.squares
+  const given = new Set(answer)
+  return given.size === expected.length && expected.every((x) => given.has(x))
+}
+
+/** The correct answer in words, e.g. "e3, g5" or "Nf3 controls d4". */
+export function questionAnswerText(q: Question): string {
+  return q.kind === 'choice' ? q.correct.map((i) => q.options[i]).join(' / ') : q.squares.join(', ')
 }

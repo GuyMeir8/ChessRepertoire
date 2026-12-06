@@ -5,6 +5,27 @@ import { newId } from './id'
 
 export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 
+/**
+ * A custom question attached to a move (SPEC §6), about the position after
+ * that move. Asked in training when the line reaches it.
+ */
+export type Question =
+  | {
+      id: string
+      kind: 'choice'
+      prompt: string
+      options: string[]
+      /** Indexes of the correct options (one or more). */
+      correct: number[]
+    }
+  | {
+      id: string
+      kind: 'squares'
+      prompt: string
+      /** Correct squares, e.g. ["e3", "g5"]. All must be picked. */
+      squares: string[]
+    }
+
 export interface MoveNode {
   id: string
   parentId: string | null
@@ -33,6 +54,8 @@ export interface MoveNode {
   comment?: string
   /** Arrows and circled squares, e.g. "Ge2e4", "Rd4" (see shapes.ts). */
   shapes?: string[]
+  /** Custom questions about the position after this move. */
+  questions?: Question[]
 }
 
 /** Records that a node was deleted, so deletions survive merges (SPEC §2, §7.2). */
@@ -248,5 +271,12 @@ export function setComment(tree: MoveTree, nodeId: string, comment: string): Mov
 export function setShapes(tree: MoveTree, nodeId: string, shapes: string[]): MoveTree {
   const { shapes: _, ...rest } = tree.nodes[nodeId]
   const node: MoveNode = shapes.length ? { ...rest, shapes } : rest
+  return { ...tree, nodes: { ...tree.nodes, [nodeId]: { ...node, modifiedAt: Date.now() } } }
+}
+
+/** Set the questions on a node; an empty list is removed. */
+export function setQuestions(tree: MoveTree, nodeId: string, questions: Question[]): MoveTree {
+  const { questions: _, ...rest } = tree.nodes[nodeId]
+  const node: MoveNode = questions.length ? { ...rest, questions } : rest
   return { ...tree, nodes: { ...tree.nodes, [nodeId]: { ...node, modifiedAt: Date.now() } } }
 }

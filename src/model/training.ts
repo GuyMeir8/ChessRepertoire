@@ -2,8 +2,8 @@
 // the queue. Pure functions, no storage or UI, so it can be tested.
 
 import { newId } from './id'
-import { positionKey, subtreeIds, type MoveTree } from './tree'
-import type { MoveCard } from './cards'
+import { positionKey, subtreeIds, type MoveNode, type MoveTree } from './tree'
+import { questionCardId, type Card } from './cards'
 
 export type TrainingMode = 'review' | 'drill'
 export type TrainingOrder = 'follow' | 'random' | 'mixed'
@@ -95,14 +95,14 @@ export interface NextCard {
 
 interface NextContext {
   tree: MoveTree
-  cards: Map<string, MoveCard>
+  cards: Map<string, Card>
   order: TrainingOrder
   rng?: Rng
 }
 
 /**
- * Choose the next card. `afterNodeId` is the node reached by the move just
- * played (for following the line); leave it out at the start.
+ * Choose the next card. `afterNodeId` is the node the board is on after the
+ * last answer (for following the line); leave it out at the start.
  */
 export function chooseNext(session: TrainingSession, ctx: NextContext, afterNodeId?: string): NextCard | null {
   const rng = ctx.rng ?? Math.random
@@ -114,16 +114,25 @@ export function chooseNext(session: TrainingSession, ctx: NextContext, afterNode
     afterNodeId !== undefined && (ctx.order === 'follow' || (ctx.order === 'mixed' && rng() < MIXED_FOLLOW_CHANCE))
 
   if (wantsFollow) {
+    // Queued cards at a node: its questions first, then its move card. The
+    // card just answered (back in the queue after a mistake) waits its turn.
+    const justAsked = session.current?.cardId
+    const idsAt = (n: MoveNode | undefined): string[] => {
+      if (!n || n.explored || (scope && !scope.has(n.id))) return []
+      return [...(n.questions ?? []).map((q) => questionCardId(session.fileId, q.id)), `${session.fileId}|${positionKey(n.fen)}`].filter(
+        (id) => queued.has(id) && id !== justAsked,
+      )
+    }
     const after = ctx.tree.nodes[afterNodeId]
-    // The next position to answer is either right here (Both repertoires) or
-    // after one opponent reply.
-    const candidates = [after, ...after.children.map((id) => ctx.tree.nodes[id])].filter((n) => {
-      const cardId = `${session.fileId}|${positionKey(n.fen)}`
-      return queued.has(cardId) && (!scope || scope.has(n.id))
-    })
-    const here = candidates.find((n) => n.id === after.id)
-    const next = here ?? (candidates.length ? pick(candidates, rng) : undefined)
-    if (next) return { cardId: `${session.fileId}|${positionKey(next.fen)}`, nodeId: next.id, followed: true }
+    // The next thing to answer is right here (a question on the move just
+    // played, or a Both repertoire), or after one reply.
+    const here = idsAt(after)
+    if (here.length) return { cardId: here[0], nodeId: after.id, followed: true }
+    const replies = after.children.map((id) => ctx.tree.nodes[id]).filter((n) => idsAt(n).length > 0)
+    if (replies.length) {
+      const next = pick(replies, rng)
+      return { cardId: idsAt(next)[0], nodeId: next.id, followed: true }
+    }
   }
 
   const cardId = session.queue[0]

@@ -40,6 +40,11 @@ export default function MoveTreeView({ tree, currentId, onSelect }: Props) {
       <span key={node.id} className={classes.join(' ')} onClick={() => onSelect(node.id)}>
         {moveLabel(node, forceNumber)}
         {!isMain && node.alsoAcceptable && <span className="alt-mark" title="Also acceptable">✓</span>}
+        {node.questions?.length ? (
+          <span className="question-mark" title={`${node.questions.length} question${node.questions.length === 1 ? '' : 's'}`}>
+            Q
+          </span>
+        ) : null}
       </span>
     )
   }

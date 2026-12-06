@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { exportPgn, importPgn } from './pgn'
-import { setAlsoAcceptable, setComment, setShapes, type MoveTree } from './tree'
+import { setAlsoAcceptable, setComment, setQuestions, setShapes, type MoveTree, type Question } from './tree'
 import { nodeAt, treeFrom } from '../test/treeHelpers'
 
 /** All lines of a tree as SAN strings, main line first. */
@@ -106,5 +106,20 @@ describe('importPgn', () => {
   it('accepts castling written with zeros and move numbers glued to moves', () => {
     const r = importPgn('1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.0-0 *')
     expect(lines(r.tree)).toEqual(['e4 e5 Nf3 Nc6 Bc4 Bc5 O-O'])
+  })
+})
+
+describe('questions in PGN', () => {
+  it('survive export and import, and never break the comment', () => {
+    const q: Question = { id: 'q1', kind: 'choice', prompt: 'Why {not} [d5]?', options: ['Because } of e5', 'Tempo'], correct: [0] }
+    const sq: Question = { id: 'q2', kind: 'squares', prompt: 'Outpost?', squares: ['d5'] }
+    let tree = treeFrom(['e4', 'c5'])
+    tree = setQuestions(tree, nodeAt(tree, ['e4', 'c5']), [q, sq])
+    const pgn = exportPgn({ name: 'x', color: 'white', tree })
+    // Exactly one comment: the "{" and "}" in the question text are encoded.
+    expect(pgn.split('\n\n')[1].match(/[{}]/g)).toEqual(['{', '}'])
+    const back = importPgn(pgn)
+    expect(back.warnings).toEqual([])
+    expect(back.tree.nodes[nodeAt(back.tree, ['e4', 'c5'])].questions).toEqual([q, sq])
   })
 })

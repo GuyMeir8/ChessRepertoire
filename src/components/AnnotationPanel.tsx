@@ -1,5 +1,5 @@
 import { BRUSHES, type Brush } from '../model/shapes'
-import type { MoveNode } from '../model/tree'
+import type { MoveNode, Question } from '../model/tree'
 
 interface Props {
   node: MoveNode
@@ -9,6 +9,8 @@ interface Props {
   onBrushChange: (brush: Brush) => void
   onCommentChange: (comment: string) => void
   onClearShapes: () => void
+  onAddQuestion: () => void
+  onEditQuestion: (q: Question) => void
 }
 
 const hasMouse = typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches
@@ -22,9 +24,11 @@ export default function AnnotationPanel({
   onBrushChange,
   onCommentChange,
   onClearShapes,
+  onAddQuestion,
+  onEditQuestion,
 }: Props) {
   if (node.explored) {
-    return <p className="hint">Save this line to add comments and drawings.</p>
+    return <p className="hint">Save this line to add comments, drawings and questions.</p>
   }
 
   const label = node.parentId ? node.san : 'Start position'
@@ -64,6 +68,19 @@ export default function AnnotationPanel({
             ? 'Right-click and drag to draw arrows, right-click a square to circle it (Shift/Alt for other colors). Or turn Draw on.'
             : 'Turn Draw on to draw arrows and circles on the board.'}
       </p>
+      <div className="questions">
+        <div className="questions-header">
+          <span>Questions{node.questions?.length ? ` (${node.questions.length})` : ''}</span>
+          <button onClick={onAddQuestion} title={`Add a question about the position after ${label}`}>
+            + Question
+          </button>
+        </div>
+        {node.questions?.map((q) => (
+          <button key={q.id} className="question-item" onClick={() => onEditQuestion(q)} title="Edit question">
+            <span className="question-kind-tag">{q.kind === 'choice' ? 'Choice' : 'Squares'}</span> {q.prompt}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

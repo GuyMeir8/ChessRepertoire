@@ -36,6 +36,8 @@ interface Props {
   interactive?: boolean
   /** Change this number to put the pieces back to `fen` (undo a rejected move). */
   resetKey?: number
+  /** Square taps (e.g. answering a square question). Use with interactive=false. */
+  onSquareClick?: (square: string) => void
 }
 
 function toDrawShapes(shapes: string[]): DrawShape[] {
@@ -78,6 +80,7 @@ export default function Board({
   brush = 'green',
   interactive = true,
   resetKey = 0,
+  onSquareClick,
 }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const el = useRef<HTMLDivElement>(null)
@@ -97,6 +100,8 @@ export default function Board({
   drawModeRef.current = drawMode
   const brushRef = useRef(brush)
   brushRef.current = brush
+  const onSquareClickRef = useRef(onSquareClick)
+  onSquareClickRef.current = onSquareClick
 
   function play(from: Square, to: Square, promotion?: PromotionPiece) {
     const chess = new Chess(fenRef.current)
@@ -153,6 +158,14 @@ export default function Board({
     }
 
     function onDown(e: PointerEvent) {
+      if (onSquareClickRef.current && e.button === 0 && !drawModeRef.current) {
+        const key = keyAt(e)
+        if (key) {
+          e.preventDefault()
+          onSquareClickRef.current(key)
+        }
+        return
+      }
       const wantsDraw = e.button === 2 || (drawModeRef.current && e.button === 0)
       if (!wantsDraw || !onShapesChangeRef.current) return
       const key = keyAt(e)
@@ -236,7 +249,7 @@ export default function Board({
   const promoColor = new Chess(fen).turn() === 'w' ? 'white' : 'black'
 
   return (
-    <div ref={wrap} className={'board-wrap' + (drawMode ? ' draw-mode' : '')}>
+    <div ref={wrap} className={'board-wrap' + (drawMode ? ' draw-mode' : '') + (onSquareClick ? ' square-pick' : '')}>
       <div ref={el} className="board" />
       {pendingPromotion && (
         <div className="promotion" onClick={() => choosePromotion(null)}>

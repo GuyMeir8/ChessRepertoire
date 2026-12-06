@@ -3,7 +3,7 @@
 
 import { DefaultScheduler, Rating } from 'ts-fsrs'
 import { db, type CardRecord } from './db'
-import type { MoveCard } from './cards'
+import type { Card } from './cards'
 
 type Scheduler = Awaited<ReturnType<typeof DefaultScheduler>>
 /**
@@ -59,17 +59,18 @@ export interface DueInfo {
  * What Review would ask now. `cards` are the file's current cards (cards for
  * positions no longer in the repertoire are simply not included).
  */
-export async function reviewQueue(fileId: string, cards: MoveCard[], newPerDay: number, now = Date.now()): Promise<DueInfo> {
+export async function reviewQueue(fileId: string, cards: Card[], newPerDay: number, now = Date.now()): Promise<DueInfo> {
   const records = await recordsFor(fileId)
   const due: { id: string; at: number }[] = []
-  const fresh: MoveCard[] = []
+  const fresh: Card[] = []
   for (const card of cards) {
     const rec = records.get(card.cardId)
     if (!rec) fresh.push(card)
     else if (dueTime(rec) <= now) due.push({ id: card.cardId, at: dueTime(rec) })
   }
   due.sort((a, b) => a.at - b.at)
-  fresh.sort((a, b) => a.ply - b.ply)
+  // Earliest moves first; at the same depth, questions before moves.
+  fresh.sort((a, b) => a.ply - b.ply || (a.kind === b.kind ? 0 : a.kind === 'question' ? -1 : 1))
   const allowance = Math.max(0, newPerDay - (await newCardsReviewedToday(fileId, now)))
   const newIds = fresh.slice(0, allowance).map((c) => c.cardId)
   return { queue: [...due.map((d) => d.id), ...newIds], due: due.length, newCount: newIds.length }
@@ -96,7 +97,7 @@ export async function gradeCard(fileId: string, cardId: string, correct: boolean
 }
 
 /** Number of cards (already learned) that become due within `withinMs` from now. */
-export async function dueSoon(fileId: string, cards: MoveCard[], withinMs: number, now = Date.now()): Promise<number> {
+export async function dueSoon(fileId: string, cards: Card[], withinMs: number, now = Date.now()): Promise<number> {
   const records = await recordsFor(fileId)
   const until = now + withinMs
   return cards.filter((c) => {

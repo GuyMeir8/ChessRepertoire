@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Board, { type PlayedMove } from './Board'
 import AnnotationPanel from './AnnotationPanel'
+import QuestionDialog from './QuestionDialog'
 import Dialog from './Dialog'
 import StartTrainingDialog from './StartTrainingDialog'
 import MoveTreeView from './MoveTreeView'
@@ -16,11 +17,13 @@ import {
   savedPart,
   setAlsoAcceptable,
   setComment,
+  setQuestions,
   setShapes,
   subtreeIds,
   unsavedOnPath,
   type MoveNode,
   type MoveTree,
+  type Question,
   type Tombstone,
 } from '../model/tree'
 
@@ -80,6 +83,8 @@ function EditorLoaded({
   const [offerSave, setOfferSave] = useState<number | null>(null)
   const [drawMode, setDrawMode] = useState(false)
   const [brush, setBrush] = useState<Brush>('green')
+  /** Question being written or edited (`question` empty = a new one). */
+  const [questionEdit, setQuestionEdit] = useState<{ question?: Question } | null>(null)
 
   // Autosave: write to storage whenever the saved part of the tree changes.
   // Untracked (explored) moves never trigger a save.
@@ -150,6 +155,18 @@ function EditorLoaded({
 
   function changeComment(comment: string) {
     setTree((t) => setComment(t, currentId, comment))
+  }
+
+  function saveQuestion(q: Question) {
+    const existing = current.questions ?? []
+    const next = existing.some((x) => x.id === q.id) ? existing.map((x) => (x.id === q.id ? q : x)) : [...existing, q]
+    setTree((t) => setQuestions(t, currentId, next))
+    setQuestionEdit(null)
+  }
+
+  function deleteQuestion(id: string) {
+    setTree((t) => setQuestions(t, currentId, (current.questions ?? []).filter((x) => x.id !== id)))
+    setQuestionEdit(null)
   }
 
   function doToggleAlt() {
@@ -272,9 +289,21 @@ function EditorLoaded({
             onBrushChange={setBrush}
             onCommentChange={changeComment}
             onClearShapes={() => changeShapes([])}
+            onAddQuestion={() => setQuestionEdit({})}
+            onEditQuestion={(question) => setQuestionEdit({ question })}
           />
         </section>
       </main>
+      {questionEdit && (
+        <QuestionDialog
+          fen={current.fen}
+          orientation={orientation}
+          initial={questionEdit.question}
+          onSave={saveQuestion}
+          onDelete={questionEdit.question ? () => deleteQuestion(questionEdit.question!.id) : undefined}
+          onClose={() => setQuestionEdit(null)}
+        />
+      )}
       {showTrain && (
         <StartTrainingDialog
           fileId={file.fileId}

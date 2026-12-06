@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Board, { type PlayedMove } from './Board'
 import { getFile, type RepertoireFile } from '../model/db'
-import { checkAnswer, deriveCards, sideToMove, type MoveCard } from '../model/cards'
+import { checkAnswer, checkQuestion, deriveCards, questionAnswerText, sideToMove, type Card, type MoveCard, type QuestionCard } from '../model/cards'
 import { loadSettings, type AppSettings } from '../model/settings'
 import { clearActiveSession, loadActiveSession, saveActiveSession } from '../model/sessionStore'
 import { dueSoon, gradeCard } from '../model/srs'
@@ -15,7 +15,8 @@ interface Props {
   onOpenPosition: (fileId: string, nodeId: string) => void
 }
 
-type Phase = 'loading' | 'replay' | 'await' | 'correct' | 'wrong' | 'summary' | 'error'
+/** 'answered': a question was answered wrong; the answer is shown until Continue. */
+type Phase = 'loading' | 'replay' | 'await' | 'correct' | 'wrong' | 'answered' | 'summary' | 'error'
 
 interface Feedback {
   kind: 'correct' | 'alternative' | 'wrong' | 'retry-ok'
@@ -76,6 +77,8 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
   const [resetKey, setResetKey] = useState(0)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [nextDue, setNextDue] = useState<number | null>(null)
+  /** Current answer to a question: option indexes or squares. */
+  const [picked, setPicked] = useState<(number | string)[]>([])
 
   // Values the async flow needs without waiting for a re-render.
   const sessionRef = useRef<TrainingSession | null>(null)
@@ -87,7 +90,7 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
   const runId = useRef(0)
 
   const cards = useMemo(() => {
-    if (!file || !session) return [] as MoveCard[]
+    if (!file || !session) return [] as Card[]
     const scope = session.scopeNodeId && file.tree.nodes[session.scopeNodeId] ? session.scopeNodeId : null
     return deriveCards(file.fileId, file.tree, file.color, scope)
   }, [file, session?.scopeNodeId])
@@ -126,6 +129,7 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
       failedThisCard.current = false
       setFeedback(null)
       setShapes([])
+      setPicked([])
 
       const path = pathTo(f.tree, next.nodeId)
       let replay: string[]
@@ -222,7 +226,7 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
     const s = sessionRef.current
     if (!s?.current || !file) return
     const card = cardMap.get(s.current.cardId)
-    if (!card) return
+    if (!card || card.kind !== 'move') return
     const node = file.tree.nodes[s.current.nodeId]
     const result = checkAnswer(card, move.uci)
     const allIds = cards.map((c) => c.cardId)
@@ -278,6 +282,44 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
     }
   }
 
+  /** Grade a question answer and show the result. */
+  async function answerQuestion(card: QuestionCard, answer: (number | string)[]) {
+    const s = sessionRef.current
+    if (!s?.current || !file || phase !== 'await') return
+    const q = card.question
+    const correct = checkQuestion(q, answer)
+    setPicked(answer)
+    await persist(recordAnswer(s, card.cardId, correct, cards.map((c) => c.cardId)))
+    if (s.mode === 'review') await gradeCard(file.fileId, card.cardId, correct)
+    // The line goes on from the position the question was about.
+    answeredNodeRef.current = s.current.nodeId
+    if (q.kind === 'squares') {
+      setShapes([...q.squares.map((sq) => `G${sq}`), ...answer.filter((sq) => !q.squares.includes(sq as string)).map((sq) => `R${sq}`)])
+    }
+    if (correct) {
+      setFeedback({ kind: 'correct', text: 'Correct' })
+      setPhase('correct')
+      const myRun = runId.current
+      await sleep(AUTO_CONTINUE_MS * 2)
+      if (runId.current === myRun) continueTraining()
+    } else {
+      setFeedback({ kind: 'wrong', text: `Not quite. Answer: ${questionAnswerText(q)}` })
+      setPhase('answered')
+    }
+  }
+
+  /** A tap on an option or square: answers at once when one answer is expected. */
+  function pick(card: QuestionCard, value: number | string) {
+    if (phase !== 'await') return
+    const q = card.question
+    const expected = q.kind === 'choice' ? q.correct.length : q.squares.length
+    if (expected === 1) {
+      answerQuestion(card, [value])
+      return
+    }
+    setPicked((p) => (p.includes(value) ? p.filter((x) => x !== value) : [...p, value]))
+  }
+
   async function stopAndOpen() {
     const s = sessionRef.current
     runId.current++
@@ -318,7 +360,7 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
         <div className="stat-grid">
           <div>
             <span className="stat-value">{asked}</span>
-            <span className="stat-label">positions</span>
+            <span className="stat-label">asked</span>
           </div>
           <div>
             <span className="stat-value">{accuracy}%</span>
@@ -348,12 +390,18 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
                 const card = cardMap.get(cardId)
                 if (!card) return null
                 const nodeId = card.nodeIds[0]
-                const main = card.mainMoves.map((u) => sanFor(file.tree, card, u)).join(' / ')
+                const answer =
+                  card.kind === 'move'
+                    ? card.mainMoves.map((u) => sanFor(file.tree, card, u)).join(' / ')
+                    : questionAnswerText(card.question)
                 return (
                   <li key={cardId}>
                     <button onClick={() => onOpenPosition(file.fileId, nodeId)}>
-                      <span>{lineText(file.tree, nodeId)}</span>
-                      <span className="failure-answer">→ {main}</span>
+                      <span>
+                        {lineText(file.tree, nodeId)}
+                        {card.kind === 'question' && <span className="failure-question">{card.question.prompt}</span>}
+                      </span>
+                      <span className="failure-answer">→ {answer}</span>
                     </button>
                   </li>
                 )
@@ -371,6 +419,11 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
   }
 
   const node = session.current ? file.tree.nodes[session.current.nodeId] : null
+  const currentCard = session.current ? cardMap.get(session.current.cardId) : undefined
+  const question = currentCard?.kind === 'question' && phase !== 'replay' ? currentCard : null
+  const squareQuestion = question?.question.kind === 'squares' && phase === 'await' ? question : null
+  // While answering a square question, the picked squares are circled.
+  const boardShapes = squareQuestion ? picked.map((sq) => `B${sq}`) : shapes
   const orientation = file.color === 'both' ? sideToMove(node?.fen ?? fen) : file.color
   const remaining = session.queue.length
 
@@ -396,16 +449,29 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
               orientation={orientation}
               lastMove={lastMove}
               onMove={handleMove}
-              shapes={shapes}
-              interactive={phase === 'await' || phase === 'wrong'}
+              shapes={boardShapes}
+              interactive={!question && (phase === 'await' || phase === 'wrong')}
               resetKey={resetKey}
+              onSquareClick={squareQuestion ? (sq) => pick(squareQuestion, sq) : undefined}
             />
           )}
         </section>
         <section className="side-panel">
           <div className={'training-prompt' + (feedback ? ' ' + feedback.kind : '')}>
             {phase === 'replay' && <span className="hint">Watch the moves…</span>}
-            {phase === 'await' && <span>Your move{node && node.ply > 0 ? ` after ${lineText(file.tree, node.id)}` : ''}</span>}
+            {phase === 'await' && !question && (
+              <span>Your move{node && node.ply > 0 ? ` after ${lineText(file.tree, node.id)}` : ''}</span>
+            )}
+            {question && (
+              <QuestionPrompt
+                card={question}
+                context={node && node.ply > 0 ? lineText(file.tree, node.id) : 'Start position'}
+                picked={picked}
+                answering={phase === 'await'}
+                onPick={(v) => pick(question, v)}
+                onCheck={() => answerQuestion(question, picked)}
+              />
+            )}
             {feedback && (
               <>
                 <span className="feedback-text">
@@ -415,7 +481,7 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
                 {feedback.comment && <p className="comment">{feedback.comment}</p>}
               </>
             )}
-            {phase === 'correct' && (feedback?.comment || feedback?.kind === 'alternative') && (
+            {((phase === 'correct' && (feedback?.comment || feedback?.kind === 'alternative')) || phase === 'answered') && (
               <button className="primary" onClick={continueTraining}>
                 Continue
               </button>
@@ -433,6 +499,62 @@ export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
           </p>
         </section>
       </main>
+    </div>
+  )
+}
+
+/** A question being asked: the prompt plus answer options (choice) or instructions (squares). */
+function QuestionPrompt({
+  card,
+  context,
+  picked,
+  answering,
+  onPick,
+  onCheck,
+}: {
+  card: QuestionCard
+  context: string
+  picked: (number | string)[]
+  answering: boolean
+  onPick: (value: number) => void
+  onCheck: () => void
+}) {
+  const q = card.question
+  const expected = q.kind === 'choice' ? q.correct.length : q.squares.length
+  return (
+    <div className="question-ask">
+      <span className="hint small">Question after {context}</span>
+      <strong className="question-text">{q.prompt}</strong>
+      {q.kind === 'choice' ? (
+        <div className="question-options">
+          {q.options.map((o, i) => {
+            const cls = !answering
+              ? q.correct.includes(i)
+                ? 'right'
+                : picked.includes(i)
+                  ? 'wrong'
+                  : ''
+              : picked.includes(i)
+                ? 'selected'
+                : ''
+            return (
+              <button key={i} className={cls} disabled={!answering} onClick={() => onPick(i)}>
+                {o}
+              </button>
+            )
+          })}
+        </div>
+      ) : (
+        answering && <span className="hint small">Tap {expected === 1 ? 'the square' : `${expected} squares`} on the board.</span>
+      )}
+      {answering && expected > 1 && (
+        <>
+          {q.kind === 'choice' && <span className="hint small">Choose {expected} answers.</span>}
+          <button className="primary" disabled={picked.length === 0} onClick={onCheck}>
+            Check
+          </button>
+        </>
+      )}
     </div>
   )
 }

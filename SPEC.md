@@ -94,11 +94,15 @@ No cloud sync. Devices exchange files manually (see §7).
 
 ## 6. Custom Questions
 
-- Attach to any move node.
+- Attach to any saved move node (or the start position); the question is about the position after that move. Written in the editor's annotation panel ("+ Question"); moves with questions show a "Q" badge in the move list.
 - Types:
   - **Multiple choice**: prompt + options, one or more correct.
-  - **Square click**: prompt (e.g. "Where does the dark-squared bishop belong?"); answer = one or more correct squares tapped on the board.
-- In training, a question card replaces normal move input when reached.
+  - **Square click**: prompt (e.g. "Where does the dark-squared bishop belong?"); answer = one or more correct squares tapped on the board (picked on a small board in the question editor).
+- Each question is its own card with its own FSRS schedule (counts toward New positions per day like any new card).
+- In training, a question is asked when the line reaches its move, before the move card at that position (Follow line order); otherwise it comes up like any other card.
+  - One correct answer: tapping an option / square answers at once. Several: pick them, then Check. All and only the correct ones must be picked.
+  - Wrong: the correct answer is shown (options green/red, squares circled) and the session waits for Continue; no retry. Graded like a move card.
+- PGN: stored as `[%q <URL-encoded JSON>]` in the move's comment (§7.1).
 
 ---
 
@@ -108,7 +112,7 @@ No cloud sync. Devices exchange files manually (see §7).
 - **Backup file (`.chessrep.json`)**: full fidelity — tree, annotations, questions, tombstones, and training state (always included; it is small). One repertoire per file from the file menu, or all repertoires in one file from Settings. Used between the user's own devices and for safekeeping.
 - **Enhanced PGN**: for sharing and for compatibility with other apps.
   - Arrows / highlights use the standard `[%cal ...]` and `[%csl ...]` comment commands (read by Lichess, ChessBase).
-  - Questions use a custom command inside comments, e.g. `[%q {...}]`, encoded so the text never contains `}` (PGN comments cannot contain it). Other apps ignore it.
+  - Questions use a custom command inside comments, `[%q ...]`, holding the question as URL-encoded JSON so the text never contains `}` or `]` (PGN comments cannot contain `}`). Other apps ignore it.
   - Also-acceptable moves are marked with a custom `[%alt]` command in their comment.
   - Headers: `Event` = repertoire name, `Orientation` (as Lichess uses) and a custom `RepertoireColor`.
 - **PGN import**: seed a repertoire from a Lichess study / ChessBase export / any PGN, from a file or pasted text. Several games (study chapters) are combined into one tree. Name and color are guessed from the headers. A PGN can also be **added to an existing repertoire**: only new moves are added; where both have a move, the repertoire's own comments and main line are kept. Games starting from a set-up position (FEN header) are skipped for now; an illegal move skips the rest of that line, with a warning.

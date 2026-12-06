@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { checkAnswer, deriveCards } from './cards'
-import { setAlsoAcceptable } from './tree'
+import { checkAnswer, checkQuestion, deriveCards as deriveAll, moveCards, type QuestionCard } from './cards'
+import { setAlsoAcceptable, setQuestions, type Question } from './tree'
 import { addLine, nodeAt, treeFrom } from '../test/treeHelpers'
+
+const deriveCards = (...args: Parameters<typeof deriveAll>) => moveCards(deriveAll(...args))
 
 describe('deriveCards', () => {
   it('makes a card for each position where it is the repertoire side to move', () => {
@@ -58,5 +60,28 @@ describe('deriveCards', () => {
   it('treats every position as a card in a Both repertoire', () => {
     const tree = treeFrom(['e4', 'e5', 'Nf3'])
     expect(deriveCards('f1', tree, 'both')).toHaveLength(3)
+  })
+})
+
+describe('question cards', () => {
+  const choice: Question = { id: 'q1', kind: 'choice', prompt: 'Plan?', options: ['Kingside attack', 'Minority attack', 'd5 break'], correct: [1, 2] }
+  const squares: Question = { id: 'q2', kind: 'squares', prompt: 'Best squares for the bishop?', squares: ['e3', 'g5'] }
+
+  it('makes one card per question, attached to its move', () => {
+    let tree = treeFrom(['d4', 'd5', 'c4'])
+    const d5 = nodeAt(tree, ['d4', 'd5'])
+    tree = setQuestions(tree, d5, [choice, squares])
+    const qs = deriveAll('f1', tree, 'white').filter((c): c is QuestionCard => c.kind === 'question')
+    expect(qs.map((c) => c.cardId)).toEqual(['f1|q|q1', 'f1|q|q2'])
+    expect(qs[0].nodeIds).toEqual([d5])
+    expect(qs[0].ply).toBe(2)
+  })
+
+  it('needs exactly the correct answers', () => {
+    expect(checkQuestion(choice, [2, 1])).toBe(true)
+    expect(checkQuestion(choice, [1])).toBe(false)
+    expect(checkQuestion(choice, [0, 1, 2])).toBe(false)
+    expect(checkQuestion(squares, ['g5', 'e3'])).toBe(true)
+    expect(checkQuestion(squares, ['e3'])).toBe(false)
   })
 })

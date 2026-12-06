@@ -8,7 +8,7 @@
 // - The same move added on both devices separately (different ids) counts as
 //   one move.
 // - Where both versions have a move with different comments / drawings /
-//   "also acceptable" marks, or a different main line, the more recently
+//   "also acceptable" marks / questions, or a different main line, the more recently
 //   changed version wins.
 
 import type { MoveNode, MoveTree, Tombstone } from './tree'
@@ -23,7 +23,7 @@ export interface MergePreview {
   added: number
   /** Moves of this device's version that the incoming version deleted. */
   removed: number
-  /** Moves whose comment, drawings or marks change to the incoming version. */
+  /** Moves whose comment, drawings, marks or questions change to the incoming version. */
   changed: number
   /** Moves that differ but where this device's (newer) version is kept. */
   keptLocal: number
@@ -44,7 +44,8 @@ function sameContent(a: MoveNode, b: MoveNode): boolean {
   return (
     (a.comment ?? '') === (b.comment ?? '') &&
     (a.shapes ?? []).join() === (b.shapes ?? []).join() &&
-    !!a.alsoAcceptable === !!b.alsoAcceptable
+    !!a.alsoAcceptable === !!b.alsoAcceptable &&
+    JSON.stringify(a.questions ?? []) === JSON.stringify(b.questions ?? [])
   )
 }
 
