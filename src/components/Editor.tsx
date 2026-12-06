@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Board, { type PlayedMove } from './Board'
 import AnnotationPanel from './AnnotationPanel'
 import Dialog from './Dialog'
+import StartTrainingDialog from './StartTrainingDialog'
 import MoveTreeView from './MoveTreeView'
 import { getFile, saveTree, type RepertoireFile } from '../model/db'
 import type { Brush } from '../model/shapes'
@@ -27,11 +28,15 @@ const NO_SHAPES: string[] = []
 
 interface Props {
   fileId: string
+  /** Open at this move instead of the start position (if it still exists). */
+  initialNodeId?: string
   onBack: () => void
+  /** A training session was started: go to the training screen. */
+  onTrain: () => void
 }
 
 /** Loads the file, then shows the editor. */
-export default function Editor({ fileId, onBack }: Props) {
+export default function Editor({ fileId, initialNodeId, onBack, onTrain }: Props) {
   const [file, setFile] = useState<RepertoireFile | null | undefined>(undefined)
 
   useEffect(() => {
@@ -48,12 +53,25 @@ export default function Editor({ fileId, onBack }: Props) {
       </main>
     )
   }
-  return <EditorLoaded file={file} onBack={onBack} />
+  return <EditorLoaded file={file} initialNodeId={initialNodeId} onBack={onBack} onTrain={onTrain} />
 }
 
-function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => void }) {
+function EditorLoaded({
+  file,
+  initialNodeId,
+  onBack,
+  onTrain,
+}: {
+  file: RepertoireFile
+  initialNodeId?: string
+  onBack: () => void
+  onTrain: () => void
+}) {
   const [tree, setTree] = useState<MoveTree>(file.tree)
-  const [currentId, setCurrentId] = useState(file.tree.rootId)
+  const [currentId, setCurrentId] = useState(
+    initialNodeId && file.tree.nodes[initialNodeId] ? initialNodeId : file.tree.rootId,
+  )
+  const [showTrain, setShowTrain] = useState(false)
   const [orientation, setOrientation] = useState<'white' | 'black'>(file.color === 'black' ? 'black' : 'white')
   const [tracking, setTracking] = useState(true)
   const [tombstones, setTombstones] = useState<Tombstone[]>(file.tombstones)
@@ -192,6 +210,9 @@ function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => vo
           ←
         </button>
         <span className="editor-title">{file.name}</span>
+        <button onClick={() => setShowTrain(true)} title="Review or drill this repertoire">
+          Train
+        </button>
         <label className={'track-toggle' + (tracking ? ' on' : '')}>
           <input type="checkbox" checked={tracking} onChange={(e) => changeTracking(e.target.checked)} />
           Track moves {tracking ? 'ON' : 'OFF'}
@@ -254,6 +275,15 @@ function EditorLoaded({ file, onBack }: { file: RepertoireFile; onBack: () => vo
           />
         </section>
       </main>
+      {showTrain && (
+        <StartTrainingDialog
+          fileId={file.fileId}
+          scopeNodeId={current.parentId ? (current.explored ? null : currentId) : null}
+          scopeLabel={current.san}
+          onClose={() => setShowTrain(false)}
+          onStarted={onTrain}
+        />
+      )}
       {offerSave !== null && (
         <Dialog title="Save this line?" onClose={() => setOfferSave(null)}>
           <p>

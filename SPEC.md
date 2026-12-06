@@ -68,23 +68,24 @@ No cloud sync. Devices exchange files manually (see §7).
 ## 5. Training
 
 ### 5.1 Modes
-- **Review (SRS)**: only cards that are due, scheduled by FSRS.
-- **Drill**: random queue over the chosen scope; a card leaves the queue when answered correctly; when the queue is empty it refills (repeat until mastered or stopped). Drill results do *not* affect SRS scheduling (configurable later if desired).
+- **Review (SRS)**: only cards that are due, scheduled by FSRS. Right first time = *Good*, wrong = *Again* (no Hard/Easy buttons). Never-reviewed positions are introduced at most **New positions per day** per repertoire (setting, default 20), earliest moves first. A card failed in a session is asked once more at the end of that session (not graded again).
+- **Drill**: random queue over the chosen scope; a card leaves the queue when answered correctly; a wrongly answered card stays in the queue and comes back later in the round; when the queue is empty a new round refills it with all cards in scope, until the user stops. Drill results do *not* affect SRS scheduling (configurable later if desired).
 
 ### 5.2 Scope
 - Whole file, or everything below a chosen position node.
 
 ### 5.3 Flow
 - Opponent moves are auto-played; the user answers only on their own turn.
-- Before each card, the board replays the last **N** moves leading to the position (setting: 0 … all).
+- Before each card, the board replays the last **N** half-moves leading to the position (setting: 0 … all). When following a line, only the opponent's reply is played.
 - Order after an answer (setting):
   - **Follow line**: continue down the same variation.
   - **Random**: jump to another card.
   - **Mixed**: follow the line with some probability, otherwise jump.
-- Wrong answer: show the correct move (and comment), allow retry; card graded as failed.
+- Wrong answer: show the correct move as an arrow (main move green, other accepted moves blue), allow retry; card graded as failed. An "also acceptable" move counts as correct, with a note naming the main move.
+- After an answer with a comment, or an accepted alternative, the session pauses on a Continue button; otherwise it moves on automatically.
 - **Stop & open**: end the session and open the editor on the current position (to investigate / annotate).
 - **Session persistence**: progress auto-saved; resume after app closes.
-- **End-of-session stats**: cards seen, accuracy, failures list (clickable to open position), time spent, next due count.
+- **End-of-session stats**: cards seen, accuracy, failures list (clickable to open position), time spent (idle gaps over 5 minutes not counted), next due count (Review) or rounds completed (Drill).
 
 ### 5.4 Notifications (Android)
 - One daily local notification at a user-chosen time when cards are due ("23 positions due").
@@ -129,6 +130,7 @@ No cloud sync. Devices exchange files manually (see §7).
 ## 8. Settings
 - Prior moves replayed before a card (0 … all)
 - Training order: Follow line / Random / Mixed
+- New positions per day (Review), default 20 per repertoire
 - Daily notification time (Android)
 - Lichess personal token (stored locally only; never exported)
 - Device name (used in "last edited on")

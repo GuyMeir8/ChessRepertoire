@@ -1,0 +1,438 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Board, { type PlayedMove } from './Board'
+import { getFile, type RepertoireFile } from '../model/db'
+import { checkAnswer, deriveCards, sideToMove, type MoveCard } from '../model/cards'
+import { loadSettings, type AppSettings } from '../model/settings'
+import { clearActiveSession, loadActiveSession, saveActiveSession } from '../model/sessionStore'
+import { dueSoon, gradeCard } from '../model/srs'
+import { chooseNext, recordAnswer, startCard, type NextCard, type TrainingSession } from '../model/training'
+import { pathTo, type MoveNode, type MoveTree } from '../model/tree'
+
+interface Props {
+  /** Leave training; the session stays saved for later. */
+  onExit: () => void
+  /** End training and open the editor at a position. */
+  onOpenPosition: (fileId: string, nodeId: string) => void
+}
+
+type Phase = 'loading' | 'replay' | 'await' | 'correct' | 'wrong' | 'summary' | 'error'
+
+interface Feedback {
+  kind: 'correct' | 'alternative' | 'wrong' | 'retry-ok'
+  text: string
+  comment?: string
+}
+
+const REPLAY_STEP_MS = 450
+const AUTO_CONTINUE_MS = 650
+/** Longest gap between steps still counted as training time. */
+const MAX_IDLE_MS = 5 * 60 * 1000
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Find the tree node for playing `uci` in this card's position (any transposition). */
+function childFor(tree: MoveTree, card: MoveCard, preferNodeId: string, uci: string): MoveNode | undefined {
+  const order = [preferNodeId, ...card.nodeIds.filter((id) => id !== preferNodeId)]
+  for (const id of order) {
+    const node = tree.nodes[id]
+    const childId = node?.children.find((c) => tree.nodes[c].uci === uci && !tree.nodes[c].explored)
+    if (childId) return tree.nodes[childId]
+  }
+  return undefined
+}
+
+function sanFor(tree: MoveTree, card: MoveCard, uci: string): string {
+  return childFor(tree, card, card.nodeIds[0], uci)?.san ?? uci
+}
+
+/** "1. e4 e5 2. Nf3" for the moves leading to a node. */
+export function lineText(tree: MoveTree, nodeId: string): string {
+  const parts: string[] = []
+  for (const id of pathTo(tree, nodeId).slice(1)) {
+    const n = tree.nodes[id]
+    const no = Math.ceil(n.ply / 2)
+    if (n.ply % 2 === 1) parts.push(`${no}. ${n.san}`)
+    else parts.push(parts.length === 0 ? `${no}... ${n.san}` : n.san)
+  }
+  return parts.join(' ') || 'Start position'
+}
+
+function formatDuration(ms: number): string {
+  const total = Math.round(ms / 1000)
+  const m = Math.floor(total / 60)
+  const s = total % 60
+  return m > 0 ? `${m} min ${s} s` : `${s} s`
+}
+
+export default function TrainingScreen({ onExit, onOpenPosition }: Props) {
+  const [phase, setPhase] = useState<Phase>('loading')
+  const [error, setError] = useState('')
+  const [file, setFile] = useState<RepertoireFile | null>(null)
+  const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [session, setSession] = useState<TrainingSession | null>(null)
+  const [fen, setFen] = useState('')
+  const [lastMove, setLastMove] = useState<string | undefined>()
+  const [shapes, setShapes] = useState<string[]>([])
+  const [resetKey, setResetKey] = useState(0)
+  const [feedback, setFeedback] = useState<Feedback | null>(null)
+  const [nextDue, setNextDue] = useState<number | null>(null)
+
+  // Values the async flow needs without waiting for a re-render.
+  const sessionRef = useRef<TrainingSession | null>(null)
+  const failedThisCard = useRef(false)
+  /** Node reached by the accepted move, for following the line. */
+  const answeredNodeRef = useRef<string | null>(null)
+  const lastTick = useRef(Date.now())
+  /** Bumped on unmount/restart so stale replays stop. */
+  const runId = useRef(0)
+
+  const cards = useMemo(() => {
+    if (!file || !session) return [] as MoveCard[]
+    const scope = session.scopeNodeId && file.tree.nodes[session.scopeNodeId] ? session.scopeNodeId : null
+    return deriveCards(file.fileId, file.tree, file.color, scope)
+  }, [file, session?.scopeNodeId])
+  const cardMap = useMemo(() => new Map(cards.map((c) => [c.cardId, c])), [cards])
+
+  /** Save the session (and the time spent since the last step). */
+  const persist = useCallback(async (s: TrainingSession) => {
+    const now = Date.now()
+    const spent = Math.min(now - lastTick.current, MAX_IDLE_MS)
+    lastTick.current = now
+    const updated = { ...s, activeMs: s.activeMs + spent }
+    sessionRef.current = updated
+    setSession(updated)
+    await saveActiveSession(updated)
+    return updated
+  }, [])
+
+  const finish = useCallback(
+    async (s: TrainingSession, f: RepertoireFile) => {
+      await persist(s)
+      await clearActiveSession()
+      const all = deriveCards(f.fileId, f.tree, f.color)
+      setNextDue(await dueSoon(f.fileId, all, 24 * 60 * 60 * 1000))
+      setFeedback(null)
+      setShapes([])
+      setPhase('summary')
+    },
+    [persist],
+  )
+
+  /** Show a card: replay the moves leading to it, then wait for the answer. */
+  const present = useCallback(
+    async (next: NextCard, f: RepertoireFile, s: TrainingSession, st: AppSettings, fromNodeId?: string) => {
+      const myRun = ++runId.current
+      await persist(startCard(s, next))
+      failedThisCard.current = false
+      setFeedback(null)
+      setShapes([])
+
+      const path = pathTo(f.tree, next.nodeId)
+      let replay: string[]
+      if (next.followed && fromNodeId) {
+        // Board already shows the position after our move: just play the reply.
+        replay = path.slice(path.indexOf(fromNodeId) + 1)
+      } else {
+        const start = st.replayPlies < 0 ? 0 : Math.max(0, path.length - 1 - st.replayPlies)
+        const first = f.tree.nodes[path[start]]
+        setFen(first.fen)
+        setLastMove(first.uci || undefined)
+        replay = path.slice(start + 1)
+        if (replay.length) await sleep(REPLAY_STEP_MS)
+      }
+      setPhase('replay')
+      for (const id of replay) {
+        if (runId.current !== myRun) return
+        const n = f.tree.nodes[id]
+        setFen(n.fen)
+        setLastMove(n.uci)
+        await sleep(REPLAY_STEP_MS)
+      }
+      if (runId.current !== myRun) return
+      const node = f.tree.nodes[next.nodeId]
+      setFen(node.fen)
+      setLastMove(node.uci || undefined)
+      setPhase('await')
+    },
+    [persist],
+  )
+
+  // Load the session, file and settings, then show the first (or saved) card.
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      const s = await loadActiveSession()
+      if (!s) {
+        setError('There is no training session to continue.')
+        setPhase('error')
+        return
+      }
+      const f = await getFile(s.fileId)
+      if (!f) {
+        await clearActiveSession()
+        setError('The repertoire for this session no longer exists.')
+        setPhase('error')
+        return
+      }
+      const st = await loadSettings()
+      if (cancelled) return
+      // The repertoire may have changed since the session was saved.
+      const scope = s.scopeNodeId && f.tree.nodes[s.scopeNodeId] ? s.scopeNodeId : null
+      const valid = new Set(deriveCards(f.fileId, f.tree, f.color, scope).map((c) => c.cardId))
+      let fixed: TrainingSession = { ...s, scopeNodeId: scope, queue: s.queue.filter((id) => valid.has(id)) }
+      if (fixed.current && (!valid.has(fixed.current.cardId) || !f.tree.nodes[fixed.current.nodeId])) {
+        fixed = { ...fixed, current: null }
+      }
+      lastTick.current = Date.now()
+      sessionRef.current = fixed
+      setFile(f)
+      setSettings(st)
+      setSession(fixed)
+      if (fixed.queue.length === 0) {
+        await finish(fixed, f)
+        return
+      }
+      const cardsNow = deriveCards(f.fileId, f.tree, f.color, scope)
+      const map = new Map(cardsNow.map((c) => [c.cardId, c]))
+      const next: NextCard | null = fixed.current
+        ? { ...fixed.current, followed: false }
+        : chooseNext(fixed, { tree: f.tree, cards: map, order: st.order })
+      if (next) await present(next, f, fixed, st)
+    })()
+    return () => {
+      cancelled = true
+      runId.current++
+    }
+  }, [finish, present])
+
+  /** Go on to the next card after an accepted move. */
+  const continueTraining = useCallback(async () => {
+    const s = sessionRef.current
+    if (!s || !file || !settings) return
+    const from = answeredNodeRef.current ?? undefined
+    const next = chooseNext(s, { tree: file.tree, cards: cardMap, order: settings.order }, from)
+    if (!next) {
+      await finish(s, file)
+      return
+    }
+    await present(next, file, s, settings, from)
+  }, [file, settings, cardMap, finish, present])
+
+  async function handleMove(move: PlayedMove) {
+    const s = sessionRef.current
+    if (!s?.current || !file) return
+    const card = cardMap.get(s.current.cardId)
+    if (!card) return
+    const node = file.tree.nodes[s.current.nodeId]
+    const result = checkAnswer(card, move.uci)
+    const allIds = cards.map((c) => c.cardId)
+
+    if (result === 'wrong') {
+      if (!failedThisCard.current) {
+        failedThisCard.current = true
+        await persist(recordAnswer(s, card.cardId, false, allIds))
+        if (s.mode === 'review') await gradeCard(file.fileId, card.cardId, false)
+      }
+      // Put the piece back and show the repertoire move(s).
+      setFen(node.fen)
+      setLastMove(node.uci || undefined)
+      setResetKey((k) => k + 1)
+      setShapes([
+        ...card.mainMoves.map((u) => `G${u.slice(0, 2)}${u.slice(2, 4)}`),
+        ...card.acceptedMoves.filter((u) => !card.mainMoves.includes(u)).map((u) => `B${u.slice(0, 2)}${u.slice(2, 4)}`),
+      ])
+      const main = card.mainMoves.map((u) => sanFor(file.tree, card, u)).join(' or ')
+      const child = childFor(file.tree, card, node.id, card.mainMoves[0])
+      setFeedback({ kind: 'wrong', text: `Not your repertoire move. Play ${main}.`, comment: child?.comment })
+      setPhase('wrong')
+      return
+    }
+
+    // Accepted move.
+    const child = childFor(file.tree, card, node.id, move.uci)
+    answeredNodeRef.current = child?.id ?? null
+    setFen(move.fen)
+    setLastMove(move.uci)
+    setShapes([])
+
+    if (failedThisCard.current) {
+      // A retry after a wrong answer: no new grade, just continue.
+      setFeedback({ kind: 'retry-ok', text: 'That’s it.', comment: child?.comment })
+    } else {
+      await persist(recordAnswer(s, card.cardId, true, allIds))
+      if (s.mode === 'review') await gradeCard(file.fileId, card.cardId, true)
+      if (result === 'alternative') {
+        const main = card.mainMoves.map((u) => sanFor(file.tree, card, u)).join(' or ')
+        setFeedback({ kind: 'alternative', text: `Accepted. Your main move here is ${main}.`, comment: child?.comment })
+      } else {
+        setFeedback({ kind: 'correct', text: 'Correct', comment: child?.comment })
+      }
+    }
+
+    // Pause for comments and alternatives so they can be read; otherwise move on.
+    setPhase('correct')
+    if (!child?.comment && (result !== 'alternative' || failedThisCard.current)) {
+      const myRun = runId.current
+      await sleep(AUTO_CONTINUE_MS)
+      if (runId.current === myRun) continueTraining()
+    }
+  }
+
+  async function stopAndOpen() {
+    const s = sessionRef.current
+    runId.current++
+    await clearActiveSession()
+    if (s?.current) onOpenPosition(s.fileId, s.current.nodeId)
+    else onExit()
+  }
+
+  async function endSession() {
+    runId.current++
+    if (sessionRef.current && file) await finish(sessionRef.current, file)
+  }
+
+  // ---- Render ----
+
+  if (phase === 'error') {
+    return (
+      <main className="file-list-screen">
+        <p>{error}</p>
+        <button onClick={onExit}>Back</button>
+      </main>
+    )
+  }
+  if (!file || !session || !settings) return null
+
+  const modeLabel = session.mode === 'review' ? 'Review' : 'Drill'
+
+  if (phase === 'summary') {
+    const { asked, firstTryCorrect, failed } = session.stats
+    const accuracy = asked ? Math.round((100 * firstTryCorrect) / asked) : 0
+    return (
+      <main className="file-list-screen summary">
+        <header className="screen-header">
+          <h1>
+            {modeLabel} finished · {file.name}
+          </h1>
+        </header>
+        <div className="stat-grid">
+          <div>
+            <span className="stat-value">{asked}</span>
+            <span className="stat-label">positions</span>
+          </div>
+          <div>
+            <span className="stat-value">{accuracy}%</span>
+            <span className="stat-label">right first time</span>
+          </div>
+          <div>
+            <span className="stat-value">{formatDuration(session.activeMs)}</span>
+            <span className="stat-label">time</span>
+          </div>
+          {session.mode === 'review' ? (
+            <div>
+              <span className="stat-value">{nextDue ?? '–'}</span>
+              <span className="stat-label">due in next 24 h</span>
+            </div>
+          ) : (
+            <div>
+              <span className="stat-value">{session.round - 1}</span>
+              <span className="stat-label">rounds completed</span>
+            </div>
+          )}
+        </div>
+        {failed.length > 0 && (
+          <>
+            <h2 className="section-title">Mistakes</h2>
+            <ul className="failure-list">
+              {failed.map((cardId) => {
+                const card = cardMap.get(cardId)
+                if (!card) return null
+                const nodeId = card.nodeIds[0]
+                const main = card.mainMoves.map((u) => sanFor(file.tree, card, u)).join(' / ')
+                return (
+                  <li key={cardId}>
+                    <button onClick={() => onOpenPosition(file.fileId, nodeId)}>
+                      <span>{lineText(file.tree, nodeId)}</span>
+                      <span className="failure-answer">→ {main}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
+        )}
+        <div className="dialog-buttons">
+          <button className="primary" onClick={onExit}>
+            Done
+          </button>
+        </div>
+      </main>
+    )
+  }
+
+  const node = session.current ? file.tree.nodes[session.current.nodeId] : null
+  const orientation = file.color === 'both' ? sideToMove(node?.fen ?? fen) : file.color
+  const remaining = session.queue.length
+
+  return (
+    <div className="editor training">
+      <header className="editor-header">
+        <button onClick={onExit} title="Pause (you can resume later)">
+          ←
+        </button>
+        <span className="editor-title">
+          {modeLabel} · {file.name}
+        </span>
+        <span className="training-count">
+          {session.mode === 'drill' ? `Round ${session.round} · ` : ''}
+          {remaining} left
+        </span>
+      </header>
+      <main className="app">
+        <section className="board-column">
+          {fen && (
+            <Board
+              fen={fen}
+              orientation={orientation}
+              lastMove={lastMove}
+              onMove={handleMove}
+              shapes={shapes}
+              interactive={phase === 'await' || phase === 'wrong'}
+              resetKey={resetKey}
+            />
+          )}
+        </section>
+        <section className="side-panel">
+          <div className={'training-prompt' + (feedback ? ' ' + feedback.kind : '')}>
+            {phase === 'replay' && <span className="hint">Watch the moves…</span>}
+            {phase === 'await' && <span>Your move{node && node.ply > 0 ? ` after ${lineText(file.tree, node.id)}` : ''}</span>}
+            {feedback && (
+              <>
+                <span className="feedback-text">
+                  {feedback.kind === 'wrong' ? '✗ ' : '✓ '}
+                  {feedback.text}
+                </span>
+                {feedback.comment && <p className="comment">{feedback.comment}</p>}
+              </>
+            )}
+            {phase === 'correct' && (feedback?.comment || feedback?.kind === 'alternative') && (
+              <button className="primary" onClick={continueTraining}>
+                Continue
+              </button>
+            )}
+          </div>
+          <div className="training-actions">
+            <button onClick={stopAndOpen} title="End training and open this position in the editor">
+              Stop & open position
+            </button>
+            <button onClick={endSession}>End session</button>
+          </div>
+          <p className="hint small">
+            {session.stats.asked} answered · {session.stats.firstTryCorrect} right first time
+            {session.mode === 'drill' ? ' · Drill does not change your review schedule' : ''}
+          </p>
+        </section>
+      </main>
+    </div>
+  )
+}

@@ -32,6 +32,10 @@ interface Props {
   drawMode?: boolean
   /** Color for new drawings (right-click with Shift/Alt still picks red/blue/yellow). */
   brush?: Brush
+  /** False = pieces cannot be moved (e.g. while training replays moves). */
+  interactive?: boolean
+  /** Change this number to put the pieces back to `fen` (undo a rejected move). */
+  resetKey?: number
 }
 
 function toDrawShapes(shapes: string[]): DrawShape[] {
@@ -72,6 +76,8 @@ export default function Board({
   onShapesChange,
   drawMode = false,
   brush = 'green',
+  interactive = true,
+  resetKey = 0,
 }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const el = useRef<HTMLDivElement>(null)
@@ -215,9 +221,9 @@ export default function Board({
       turnColor: turn,
       check: chess.isCheck(),
       lastMove: lastMove ? [lastMove.slice(0, 2) as Key, lastMove.slice(2, 4) as Key] : undefined,
-      movable: { color: turn, dests: legalDests(chess) },
+      movable: interactive ? { color: turn, dests: legalDests(chess) } : { color: undefined, dests: new Map() },
     })
-  }, [fen, orientation, lastMove])
+  }, [fen, orientation, lastMove, interactive, resetKey])
 
   function choosePromotion(piece: PromotionPiece | null) {
     const p = pendingPromotion

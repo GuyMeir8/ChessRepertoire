@@ -588,3 +588,181 @@ button,
 .board-wrap .cg-wrap.orientation-black coords.files coord:nth-child(even) {
   color: var(--on-dark);
 }
+
+/* ---- Training ---- */
+.header-buttons {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.training-count {
+  color: #a0a4ab;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.training-prompt {
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 0.9rem;
+  min-height: 5.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: flex-start;
+  border-left: 4px solid #44474e;
+}
+
+.training-prompt.correct,
+.training-prompt.alternative,
+.training-prompt.retry-ok {
+  border-left-color: #3fa66b;
+}
+
+.training-prompt.wrong {
+  border-left-color: #d9534f;
+}
+
+.feedback-text {
+  font-weight: 600;
+}
+
+.training-prompt.wrong .feedback-text {
+  color: #ff8a80;
+}
+
+.training-prompt.correct .feedback-text,
+.training-prompt.alternative .feedback-text,
+.training-prompt.retry-ok .feedback-text {
+  color: #5fd08a;
+}
+
+.training-prompt .comment {
+  margin: 0;
+}
+
+.training-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+
+.training-actions button {
+  font-size: 0.85rem;
+}
+
+/* Session summary */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+}
+
+.stat-grid > div {
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 0.8rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.stat-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.stat-label {
+  color: #a0a4ab;
+  font-size: 0.85rem;
+}
+
+.section-title {
+  font-size: 1.05rem;
+  margin: 0 0 0.5rem;
+}
+
+.failure-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.failure-list button {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: space-between;
+}
+
+.failure-answer {
+  color: #5fd08a;
+  font-weight: 600;
+}
+
+/* File list: training banner and menu */
+.resume-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  background: #1f3b2b;
+  border: 1px solid #3fa66b;
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 0.75rem;
+}
+
+.menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.menu-list button {
+  text-align: left;
+  padding: 0.6rem 0.8rem;
+}
+
+.notice {
+  background: #3a3220;
+  border: 1px solid #806a2a;
+  border-radius: 6px;
+  padding: 0.5rem 0.7rem;
+  font-size: 0.9rem;
+}
+
+/* Settings */
+.settings .setting {
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 0.8rem;
+  margin-bottom: 0.75rem;
+}
+
+.settings h2 {
+  font-size: 1rem;
+  margin: 0 0 0.3rem;
+}
+
+.settings .segmented {
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+.settings input {
+  font: inherit;
+  color: inherit;
+  background: #1e1f22;
+  border: 1px solid #44474e;
+  border-radius: 6px;
+  padding: 0.45rem 0.6rem;
+  margin-top: 0.5rem;
+}

@@ -1,5 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import Dialog from './Dialog'
+import StartTrainingDialog from './StartTrainingDialog'
+import { loadSettings } from '../model/settings'
+import { loadActiveSession, reviewCount, clearActiveSession } from '../model/sessionStore'
+import type { TrainingMode, TrainingSession } from '../model/training'
 import {
   createFile,
   deleteFile,
@@ -12,10 +16,15 @@ import {
 
 interface Props {
   onOpen: (fileId: string) => void
+  /** Go to the training screen (a session has been started or is being resumed). */
+  onTrain: () => void
+  onSettings: () => void
 }
 
 type DialogState =
   | { kind: 'new' }
+  | { kind: 'menu'; file: FileSummary }
+  | { kind: 'train'; file: FileSummary; mode: TrainingMode }
   | { kind: 'rename'; file: FileSummary }
   | { kind: 'delete'; file: FileSummary }
   | null
@@ -31,12 +40,20 @@ function formatDate(ms: number): string {
   })
 }
 
-export default function FileList({ onOpen }: Props) {
+export default function FileList({ onOpen, onTrain, onSettings }: Props) {
   const [files, setFiles] = useState<FileSummary[] | null>(null)
   const [dialog, setDialog] = useState<DialogState>(null)
+  const [due, setDue] = useState<Record<string, number>>({})
+  const [paused, setPaused] = useState<TrainingSession | null>(null)
 
   async function reload() {
-    setFiles(await listFiles())
+    const list = await listFiles()
+    setFiles(list)
+    setPaused(await loadActiveSession())
+    const { newPerDay } = await loadSettings()
+    const counts: Record<string, number> = {}
+    for (const f of list) counts[f.fileId] = await reviewCount(f.fileId, newPerDay)
+    setDue(counts)
   }
 
   useEffect(() => {
@@ -47,10 +64,37 @@ export default function FileList({ onOpen }: Props) {
     <main className="file-list-screen">
       <header className="screen-header">
         <h1>Repertoires</h1>
-        <button className="primary" onClick={() => setDialog({ kind: 'new' })}>
-          + New
-        </button>
+        <span className="header-buttons">
+          <button onClick={onSettings} title="Settings" aria-label="Settings">
+            ⚙
+          </button>
+          <button className="primary" onClick={() => setDialog({ kind: 'new' })}>
+            + New
+          </button>
+        </span>
       </header>
+
+      {paused && files && (
+        <div className="resume-banner">
+          <span>
+            Unfinished {paused.mode === 'review' ? 'Review' : 'Drill'}:{' '}
+            {files.find((f) => f.fileId === paused.fileId)?.name ?? 'repertoire'} · {paused.queue.length} left
+          </span>
+          <span className="header-buttons">
+            <button
+              onClick={async () => {
+                await clearActiveSession()
+                setPaused(null)
+              }}
+            >
+              Discard
+            </button>
+            <button className="primary" onClick={onTrain}>
+              Resume
+            </button>
+          </span>
+        </div>
+      )}
 
       {files === null ? null : files.length === 0 ? (
         <p className="hint">No repertoires yet. Tap “+ New” to create one.</p>
@@ -69,17 +113,19 @@ export default function FileList({ onOpen }: Props) {
                 </span>
               </button>
               <span className="file-actions">
-                <button onClick={() => setDialog({ kind: 'rename', file: f })}>Rename</button>
                 <button
-                  onClick={async () => {
-                    await duplicateFile(f.fileId)
-                    reload()
-                  }}
+                  className={due[f.fileId] ? 'primary' : ''}
+                  disabled={!due[f.fileId]}
+                  onClick={() => setDialog({ kind: 'train', file: f, mode: 'review' })}
+                  title="Review the positions that are due"
                 >
-                  Duplicate
+                  Review{due[f.fileId] ? ` · ${due[f.fileId]}` : ''}
                 </button>
-                <button className="danger" onClick={() => setDialog({ kind: 'delete', file: f })}>
-                  Delete
+                <button onClick={() => setDialog({ kind: 'train', file: f, mode: 'drill' })} title="Practise all positions">
+                  Drill
+                </button>
+                <button onClick={() => setDialog({ kind: 'menu', file: f })} aria-label="More actions" title="Rename, duplicate, delete">
+                  ⋯
                 </button>
               </span>
             </li>
@@ -95,6 +141,35 @@ export default function FileList({ onOpen }: Props) {
             setDialog(null)
             onOpen(id)
           }}
+        />
+      )}
+
+      {dialog?.kind === 'menu' && (
+        <Dialog title={dialog.file.name} onClose={() => setDialog(null)}>
+          <div className="menu-list">
+            <button onClick={() => setDialog({ kind: 'rename', file: dialog.file })}>Rename</button>
+            <button
+              onClick={async () => {
+                await duplicateFile(dialog.file.fileId)
+                setDialog(null)
+                reload()
+              }}
+            >
+              Duplicate
+            </button>
+            <button className="danger" onClick={() => setDialog({ kind: 'delete', file: dialog.file })}>
+              Delete
+            </button>
+          </div>
+        </Dialog>
+      )}
+
+      {dialog?.kind === 'train' && (
+        <StartTrainingDialog
+          fileId={dialog.file.fileId}
+          initialMode={dialog.mode}
+          onClose={() => setDialog(null)}
+          onStarted={onTrain}
         />
       )}
 
