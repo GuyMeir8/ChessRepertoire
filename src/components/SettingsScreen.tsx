@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { loadSettings, saveSettings, type AppSettings } from '../model/settings'
 import type { TrainingOrder } from '../model/training'
+import { exportBackup } from '../platform/exportActions'
+import { exportVerb } from '../platform/files'
 
 interface Props {
   onBack: () => void
@@ -25,6 +27,7 @@ const ORDER_OPTIONS: { value: TrainingOrder; label: string; help: string }[] = [
 /** Settings are saved as soon as they change. */
 export default function SettingsScreen({ onBack }: Props) {
   const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [backupMessage, setBackupMessage] = useState('')
 
   useEffect(() => {
     loadSettings().then(setSettings)
@@ -95,6 +98,27 @@ export default function SettingsScreen({ onBack }: Props) {
         <h2>Device name</h2>
         <p className="hint small">Shown as “edited on …” in the repertoire list.</p>
         <input value={settings.deviceName} onChange={(e) => update({ deviceName: e.target.value })} maxLength={40} />
+      </section>
+
+      <section className="setting">
+        <h2>Backup</h2>
+        <p className="hint small">
+          One file with every repertoire and your training progress. Keep a copy somewhere safe (email it to yourself
+          or save it to Google Drive). To restore or copy to another device, use Import on the main screen.
+        </p>
+        <button
+          onClick={async () => {
+            setBackupMessage('')
+            try {
+              await exportBackup()
+            } catch (e) {
+              setBackupMessage(`Backup failed: ${(e as Error).message || e}`)
+            }
+          }}
+        >
+          {exportVerb} backup of all repertoires
+        </button>
+        {backupMessage && <p className="notice">{backupMessage}</p>}
       </section>
     </main>
   )

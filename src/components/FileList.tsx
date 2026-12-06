@@ -1,6 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import Dialog from './Dialog'
 import StartTrainingDialog from './StartTrainingDialog'
+import ImportFlow from './ImportFlow'
+import { exportBackup, exportPgnFile } from '../platform/exportActions'
+import { exportVerb } from '../platform/files'
 import { loadSettings } from '../model/settings'
 import { loadActiveSession, reviewCount, clearActiveSession } from '../model/sessionStore'
 import type { TrainingMode, TrainingSession } from '../model/training'
@@ -27,6 +30,7 @@ type DialogState =
   | { kind: 'train'; file: FileSummary; mode: TrainingMode }
   | { kind: 'rename'; file: FileSummary }
   | { kind: 'delete'; file: FileSummary }
+  | { kind: 'import' }
   | null
 
 const COLOR_LABEL: Record<RepColor, string> = { white: 'White', black: 'Black', both: 'Both' }
@@ -45,6 +49,17 @@ export default function FileList({ onOpen, onTrain, onSettings }: Props) {
   const [dialog, setDialog] = useState<DialogState>(null)
   const [due, setDue] = useState<Record<string, number>>({})
   const [paused, setPaused] = useState<TrainingSession | null>(null)
+  const [message, setMessage] = useState('')
+
+  async function runExport(action: () => Promise<unknown>) {
+    setDialog(null)
+    setMessage('')
+    try {
+      await action()
+    } catch (e) {
+      setMessage(`Export failed: ${(e as Error).message || e}`)
+    }
+  }
 
   async function reload() {
     const list = await listFiles()
@@ -68,11 +83,14 @@ export default function FileList({ onOpen, onTrain, onSettings }: Props) {
           <button onClick={onSettings} title="Settings" aria-label="Settings">
             ⚙
           </button>
+          <button onClick={() => setDialog({ kind: 'import' })}>Import</button>
           <button className="primary" onClick={() => setDialog({ kind: 'new' })}>
             + New
           </button>
         </span>
       </header>
+
+      {message && <p className="notice">{message}</p>}
 
       {paused && files && (
         <div className="resume-banner">
@@ -124,7 +142,7 @@ export default function FileList({ onOpen, onTrain, onSettings }: Props) {
                 <button onClick={() => setDialog({ kind: 'train', file: f, mode: 'drill' })} title="Practise all positions">
                   Drill
                 </button>
-                <button onClick={() => setDialog({ kind: 'menu', file: f })} aria-label="More actions" title="Rename, duplicate, delete">
+                <button onClick={() => setDialog({ kind: 'menu', file: f })} aria-label="More actions" title="Rename, export, delete">
                   ⋯
                 </button>
               </span>
@@ -157,11 +175,30 @@ export default function FileList({ onOpen, onTrain, onSettings }: Props) {
             >
               Duplicate
             </button>
+            <button onClick={() => runExport(() => exportBackup([dialog.file.fileId]))}>
+              {exportVerb} backup <span className="menu-help">For your other devices; includes training progress</span>
+            </button>
+            <button onClick={() => runExport(() => exportPgnFile(dialog.file.fileId))}>
+              {exportVerb} as PGN <span className="menu-help">For other chess apps, Lichess, or friends</span>
+            </button>
             <button className="danger" onClick={() => setDialog({ kind: 'delete', file: dialog.file })}>
               Delete
             </button>
           </div>
         </Dialog>
+      )}
+
+      {dialog?.kind === 'import' && (
+        <ImportFlow
+          onClose={(changed) => {
+            setDialog(null)
+            if (changed) reload()
+          }}
+          onOpen={(fileId) => {
+            setDialog(null)
+            onOpen(fileId)
+          }}
+        />
       )}
 
       {dialog?.kind === 'train' && (

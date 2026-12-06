@@ -766,3 +766,53 @@ button,
   padding: 0.45rem 0.6rem;
   margin-top: 0.5rem;
 }
+
+/* Import / export */
+.menu-help {
+  display: block;
+  font-size: 0.8rem;
+  color: #a7abb2;
+  font-weight: normal;
+}
+
+.menu-list button.primary .menu-help {
+  color: #e4e9ff;
+}
+
+.preview-list {
+  margin: 0 0 1rem;
+  padding-left: 1.2rem;
+  line-height: 1.5;
+}
+
+.pgn-paste {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 12rem;
+  font: 0.85rem/1.4 ui-monospace, Consolas, monospace;
+  color: inherit;
+  background: #1e1f22;
+  border: 1px solid #44474e;
+  border-radius: 6px;
+  padding: 0.5rem;
+  resize: vertical;
+}
+
+.import-target {
+  margin: 0.75rem 0 1rem;
+}
+
+.field select {
+  font: inherit;
+  font-size: 1rem;
+  color: inherit;
+  background: #1e1f22;
+  border: 1px solid #44474e;
+  border-radius: 6px;
+  padding: 0.5rem 0.6rem;
+}
+
+.dialog {
+  max-height: calc(100svh - 2rem);
+  overflow-y: auto;
+}

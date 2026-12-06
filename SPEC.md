@@ -105,11 +105,13 @@ No cloud sync. Devices exchange files manually (see §7).
 ## 7. Import / Export & Merge
 
 ### 7.1 Formats
-- **Backup file (`.chessrep.json`)**: full fidelity — tree, annotations, questions, tombstones, and (optionally) training state. Used between the user's own devices.
+- **Backup file (`.chessrep.json`)**: full fidelity — tree, annotations, questions, tombstones, and training state (always included; it is small). One repertoire per file from the file menu, or all repertoires in one file from Settings. Used between the user's own devices and for safekeeping.
 - **Enhanced PGN**: for sharing and for compatibility with other apps.
   - Arrows / highlights use the standard `[%cal ...]` and `[%csl ...]` comment commands (read by Lichess, ChessBase).
   - Questions use a custom command inside comments, e.g. `[%q {...}]`, encoded so the text never contains `}` (PGN comments cannot contain it). Other apps ignore it.
-- **PGN import**: seed a repertoire from a Lichess study / ChessBase export / any PGN.
+  - Also-acceptable moves are marked with a custom `[%alt]` command in their comment.
+  - Headers: `Event` = repertoire name, `Orientation` (as Lichess uses) and a custom `RepertoireColor`.
+- **PGN import**: seed a repertoire from a Lichess study / ChessBase export / any PGN, from a file or pasted text. Several games (study chapters) are combined into one tree. Name and color are guessed from the headers. A PGN can also be **added to an existing repertoire**: only new moves are added; where both have a move, the repertoire's own comments and main line are kept. Games starting from a set-up position (FEN header) are skipped for now; an illegal move skips the rest of that line, with a warning.
 
 ### 7.2 Merge (importing a file whose `fileId` already exists)
 1. Show a preview: moves added / removed, comments/questions changed, conflicts.
@@ -118,11 +120,16 @@ No cloud sync. Devices exchange files manually (see §7).
    - Moves/nodes present in either version are kept…
    - …unless a tombstone exists for that node newer than the node's `modifiedAt` → removed.
    - Same item edited on both sides → newer `modifiedAt` wins; listed in the preview.
-   - Training state is per device and keyed by position: positions that survive keep their history; new positions become new cards; cards for removed positions are archived.
+   - The same move added separately on both devices counts as one move.
+   - A line deleted on one device but extended on the other after the deletion is kept (nothing added later is lost).
+   - Training state is keyed by position. On import, for each position the more recently reviewed record wins and review histories are combined, so training on several devices carries over. Cards for removed positions are kept but ignored.
+4. If nothing differs, the import merges silently (bringing in training progress).
 
 ### 7.3 Sharing
 - Android Share sheet (WhatsApp, Telegram, email…) for PGN text or backup file.
-- Desktop: download file.
+- Desktop / browser: download file.
+- Import: "Import" on the main screen (pick a file or paste PGN). The content decides whether it is a backup or a PGN.
+- Later: open a backup or PGN straight from WhatsApp / Files ("Open with").
 - Later: import from a URL (e.g. GitHub raw link).
 
 ---

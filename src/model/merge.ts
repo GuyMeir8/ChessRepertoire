@@ -1,0 +1,149 @@
+// Merging two versions of the same repertoire (SPEC §7.2).
+//
+// Rules:
+// - A move in either version is kept...
+// - ...unless the other version deleted it (a tombstone) after it was last
+//   changed. A deleted line that the other device extended later is kept, so
+//   nothing added after the deletion is lost.
+// - The same move added on both devices separately (different ids) counts as
+//   one move.
+// - Where both versions have a move with different comments / drawings /
+//   "also acceptable" marks, or a different main line, the more recently
+//   changed version wins.
+
+import type { MoveNode, MoveTree, Tombstone } from './tree'
+
+export interface TreeState {
+  tree: MoveTree
+  tombstones: Tombstone[]
+}
+
+export interface MergePreview {
+  /** Moves the incoming version adds. */
+  added: number
+  /** Moves of this device's version that the incoming version deleted. */
+  removed: number
+  /** Moves whose comment, drawings or marks change to the incoming version. */
+  changed: number
+  /** Moves that differ but where this device's (newer) version is kept. */
+  keptLocal: number
+}
+
+export interface MergeResult extends TreeState {
+  preview: MergePreview
+}
+
+interface Pair {
+  id: string
+  local?: MoveNode
+  incoming?: MoveNode
+  children: Pair[]
+}
+
+function sameContent(a: MoveNode, b: MoveNode): boolean {
+  return (
+    (a.comment ?? '') === (b.comment ?? '') &&
+    (a.shapes ?? []).join() === (b.shapes ?? []).join() &&
+    !!a.alsoAcceptable === !!b.alsoAcceptable
+  )
+}
+
+/** Combine this device's version (`local`) with an imported one. Pure: changes neither input. */
+export function mergeTrees(local: TreeState, incoming: TreeState): MergeResult {
+  const L = local.tree.nodes
+  const I = incoming.tree.nodes
+
+  const deletedAt = new Map<string, number>()
+  for (const t of [...local.tombstones, ...incoming.tombstones]) {
+    deletedAt.set(t.nodeId, Math.max(deletedAt.get(t.nodeId) ?? 0, t.deletedAt))
+  }
+
+  // Pair up the two versions' moves, from the start position down.
+  function build(l: MoveNode | undefined, i: MoveNode | undefined): Pair {
+    const id = l?.id ?? i!.id
+    const lc = (l?.children ?? []).map((c) => L[c]).filter(Boolean)
+    const ic = (i?.children ?? []).map((c) => I[c]).filter(Boolean)
+    const used = new Set<MoveNode>()
+    const matches: [MoveNode | undefined, MoveNode | undefined][] = []
+    for (const a of lc) {
+      const b =
+        ic.find((x) => !used.has(x) && x.id === a.id) ?? ic.find((x) => !used.has(x) && x.uci === a.uci)
+      if (b) used.add(b)
+      matches.push([a, b])
+    }
+    for (const b of ic) if (!used.has(b)) matches.push([undefined, b])
+
+    // Move order (main line first) comes from the more recently changed version.
+    const incomingOrder = !!i && (!l || i.modifiedAt > l.modifiedAt)
+    const rank = ([a, b]: [MoveNode | undefined, MoveNode | undefined]) =>
+      incomingOrder
+        ? b ? ic.indexOf(b) : ic.length + lc.indexOf(a!)
+        : a ? lc.indexOf(a) : lc.length + ic.indexOf(b!)
+    matches.sort((x, y) => rank(x) - rank(y))
+
+    return { id, local: l, incoming: i, children: matches.map(([a, b]) => build(a, b)) }
+  }
+
+  const root = build(L[local.tree.rootId], I[incoming.tree.rootId])
+
+  // Which moves survive.
+  const keep = new Map<Pair, boolean>()
+  function survives(p: Pair, isRoot: boolean): boolean {
+    let own = true
+    if (!isRoot && !(p.local && p.incoming)) {
+      const n = (p.local ?? p.incoming)!
+      const t = deletedAt.get(n.id)
+      own = t === undefined || n.modifiedAt > t
+    }
+    let anyChild = false
+    for (const c of p.children) if (survives(c, false)) anyChild = true
+    const result = own || anyChild
+    keep.set(p, result)
+    return result
+  }
+  survives(root, true)
+
+  const nodes: Record<string, MoveNode> = {}
+  const preview: MergePreview = { added: 0, removed: 0, changed: 0, keptLocal: 0 }
+
+  function emit(p: Pair, parentId: string | null) {
+    const { local: l, incoming: i } = p
+    const winner = l && i ? (i.modifiedAt > l.modifiedAt ? i : l) : (l ?? i)!
+    const children = p.children.filter((c) => keep.get(c))
+    nodes[p.id] = {
+      ...winner,
+      id: p.id,
+      parentId,
+      children: children.map((c) => c.id),
+      modifiedAt: Math.max(l?.modifiedAt ?? 0, i?.modifiedAt ?? 0),
+    }
+    if (!l) preview.added++
+    if (l && i && !sameContent(l, i)) {
+      if (winner === i) preview.changed++
+      else preview.keptLocal++
+    }
+    for (const c of children) emit(c, p.id)
+  }
+  emit(root, null)
+
+  function countRemoved(p: Pair) {
+    if (p.local && !keep.get(p)) {
+      // The whole local subtree goes.
+      const stack = [p]
+      while (stack.length) {
+        const q = stack.pop()!
+        if (q.local) preview.removed++
+        stack.push(...q.children)
+      }
+      return
+    }
+    p.children.forEach(countRemoved)
+  }
+  countRemoved(root)
+
+  const tombstones: Tombstone[] = [...deletedAt]
+    .filter(([id]) => !nodes[id])
+    .map(([nodeId, at]) => ({ nodeId, deletedAt: at }))
+
+  return { tree: { rootId: root.id, nodes }, tombstones, preview }
+}
