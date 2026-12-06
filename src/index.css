@@ -11,6 +11,13 @@
   box-sizing: border-box;
 }
 
+/* Always reserve room for the scrollbar. Without this, the board's width
+   depends on whether a scrollbar is showing, and the scrollbar depends on the
+   board's size, so the page flickered between two sizes. */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -40,7 +47,8 @@ button:hover {
 
 .board-column {
   flex: 0 0 auto;
-  width: min(80vh, 60vw);
+  /* Fit the board plus its buttons in the window height. */
+  width: min(calc(100svh - 5.5rem), 60vw);
 }
 
 .side-panel {
@@ -60,7 +68,9 @@ button:hover {
     gap: 0.75rem;
   }
   .board-column {
-    width: 100%;
+    /* Full width, but never taller than the screen (leave room for buttons). */
+    width: min(100%, calc(100svh - 4.5rem));
+    align-self: center;
   }
   .side-panel h1 {
     display: none;
