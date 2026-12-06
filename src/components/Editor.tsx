@@ -3,6 +3,7 @@ import Board, { type PlayedMove } from './Board'
 import AnnotationPanel from './AnnotationPanel'
 import QuestionDialog from './QuestionDialog'
 import EnginePanel from './EnginePanel'
+import ExplorerPanel from './ExplorerPanel'
 import { Chess } from 'chess.js'
 import Dialog from './Dialog'
 import StartTrainingDialog from './StartTrainingDialog'
@@ -16,6 +17,7 @@ import {
   makeMainLine,
   markPathSaved,
   moveColor,
+  pathTo,
   savedPart,
   setAlsoAcceptable,
   setComment,
@@ -90,6 +92,7 @@ function EditorLoaded({
   // The engine stays on or off between visits (it uses battery while on).
   const [engineOn, setEngineOn] = useState(() => localStorage.getItem('engineOn') === '1')
   const [bestMove, setBestMove] = useState<string | null>(null)
+  const [explorerOn, setExplorerOn] = useState(() => localStorage.getItem('explorerOn') === '1')
 
   // Autosave: write to storage whenever the saved part of the tree changes.
   // Untracked (explored) moves never trigger a save.
@@ -176,6 +179,11 @@ function EditorLoaded({
 
   function doToggleAlt() {
     setTree(setAlsoAcceptable(tree, currentId, !current.alsoAcceptable))
+  }
+
+  function toggleExplorer(on: boolean) {
+    setExplorerOn(on)
+    localStorage.setItem('explorerOn', on ? '1' : '0')
   }
 
   function toggleEngine(on: boolean) {
@@ -304,6 +312,15 @@ function EditorLoaded({
           {!tracking && (
             <p className="hint">Exploring: moves in grey italics are not saved.</p>
           )}
+          <ExplorerPanel
+            moves={pathTo(tree, currentId)
+              .slice(1)
+              .map((id) => tree.nodes[id].uci)}
+            on={explorerOn}
+            onToggle={toggleExplorer}
+            onPlay={playUci}
+            repertoireMoves={current.children.filter((id) => !tree.nodes[id].explored).map((id) => tree.nodes[id].uci)}
+          />
           <AnnotationPanel
             node={current}
             drawMode={drawMode}

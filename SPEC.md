@@ -63,6 +63,7 @@ No cloud sync. Devices exchange files manually (see §7).
 - Annotations per move: text comment, arrows, highlighted squares.
 - Bottom panel tabs: **Engine** (toggle; eval bar, best lines) and **Explorer** (move frequencies, W/D/L %, masters games; requires internet + token).
   - Engine (built): Stockfish 19 "lite" single-threaded WebAssembly build (about 1.9 MB, no special server headers needed, so it also runs in the Android app). Shown above the move list: on/off switch (remembered), evaluation, depth, eval bar, best lines in chess notation, and a pale blue arrow for the best move. Tapping a line plays its first move (added to the repertoire if Track Moves is on). Not shown during training. The engine files are copied from `node_modules` into `public/stockfish` by `scripts/copy-engine.mjs` before every dev/build run (not stored in git).
+  - Explorer (built): Lichess opening explorer at `explorer.lichess.org`, below the move list: on/off switch and Masters / Lichess choice (both remembered), opening name (ECO + name), and for each move: games, share of games, white/draw/black bar, and a ✓ if it is already in the repertoire. The 8 most played moves are listed, with "Show all". Tapping a move plays it (added to the repertoire if Track Moves is on). Answers are cached for the session; requests wait 300 ms while stepping through moves and are one at a time. The **Masters** database works without a token; the **Lichess** games database requires the user's personal Lichess token (verified 2026-12-06: it answers 401 without one). Errors (no token, token refused, offline, rate limited) are explained in plain words.
 
 ---
 
@@ -144,7 +145,8 @@ No cloud sync. Devices exchange files manually (see §7).
 - Training order: Follow line / Random / Mixed
 - New positions per day (Review), default 20 per repertoire
 - Daily notification time (Android)
-- Lichess personal token (stored locally only; never exported)
+- Lichess personal token (stored locally only; never exported; sent only to Lichess)
+- Explorer: which Lichess games count — speeds (default blitz, rapid, classical) and rating groups (default 1800–2500+)
 - Device name (used in "last edited on")
 - Engine: number of lines (1–5, default 3) and search depth (16–30 or no limit, default 22)
 

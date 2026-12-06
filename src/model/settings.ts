@@ -1,7 +1,8 @@
 // User settings (SPEC §8), stored on this device.
 
-import { getDeviceName, getSetting, putSetting } from './db'
+import { deleteSetting, getDeviceName, getSetting, putSetting } from './db'
 import type { TrainingOrder } from './training'
+import { DEFAULT_FILTERS, type ExplorerFilters } from '../explorer/lichess'
 
 export interface AppSettings {
   /** Half-moves replayed before each card; -1 = the whole line from the start. */
@@ -16,6 +17,8 @@ export interface AppSettings {
   engineLines: number
   /** Engine: depth to search to; 0 = until switched off. */
   engineDepth: number
+  /** Explorer: which Lichess games to count (speeds, rating groups). */
+  explorer: ExplorerFilters
 }
 
 export const DEFAULT_SETTINGS: Omit<AppSettings, 'deviceName'> = {
@@ -24,6 +27,7 @@ export const DEFAULT_SETTINGS: Omit<AppSettings, 'deviceName'> = {
   newPerDay: 20,
   engineLines: 3,
   engineDepth: 22,
+  explorer: DEFAULT_FILTERS,
 }
 
 export async function loadSettings(): Promise<AppSettings> {
@@ -35,4 +39,17 @@ export async function saveSettings(settings: AppSettings): Promise<void> {
   const { deviceName, ...rest } = settings
   await putSetting('appSettings', rest)
   await putSetting('deviceName', deviceName)
+}
+
+// The Lichess token is kept apart from the other settings. It stays on this
+// device: it is never exported or included in backups.
+const TOKEN_KEY = 'lichessToken'
+
+export function loadLichessToken(): Promise<string> {
+  return getSetting<string>(TOKEN_KEY, '')
+}
+
+export async function saveLichessToken(token: string): Promise<void> {
+  if (token.trim()) await putSetting(TOKEN_KEY, token.trim())
+  else await deleteSetting(TOKEN_KEY)
 }

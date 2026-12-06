@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { loadSettings, saveSettings, type AppSettings } from '../model/settings'
+import { loadLichessToken, loadSettings, saveLichessToken, saveSettings, type AppSettings } from '../model/settings'
+import { clearExplorerCache, RATINGS, SPEEDS, type Speed } from '../explorer/lichess'
 import type { TrainingOrder } from '../model/training'
 import { exportBackup } from '../platform/exportActions'
 import { exportVerb } from '../platform/files'
@@ -28,10 +29,27 @@ const ORDER_OPTIONS: { value: TrainingOrder; label: string; help: string }[] = [
 export default function SettingsScreen({ onBack }: Props) {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [backupMessage, setBackupMessage] = useState('')
+  const [token, setToken] = useState('')
+  const [savedToken, setSavedToken] = useState('')
+  const [showToken, setShowToken] = useState(false)
 
   useEffect(() => {
     loadSettings().then(setSettings)
+    loadLichessToken().then((t) => {
+      setToken(t)
+      setSavedToken(t)
+    })
   }, [])
+
+  async function storeToken() {
+    await saveLichessToken(token)
+    clearExplorerCache()
+    setSavedToken(token.trim())
+  }
+
+  function toggleIn<T>(list: T[], value: T): T[] {
+    return list.includes(value) ? list.filter((x) => x !== value) : [...list, value]
+  }
 
   function update(changes: Partial<AppSettings>) {
     if (!settings) return
@@ -124,6 +142,60 @@ export default function SettingsScreen({ onBack }: Props) {
           ].map((o) => (
             <button key={o.v} className={settings.engineDepth === o.v ? 'selected' : ''} onClick={() => update({ engineDepth: o.v })}>
               {o.l}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="setting">
+        <h2>Lichess explorer</h2>
+        <p className="hint small">
+          The Masters database works without this. The Lichess games database needs your personal Lichess token: on
+          lichess.org go to lichess.org/account/oauth/token, create a token (no permissions need ticking) and paste it
+          here. It stays on this device and is only ever sent to Lichess; it is not included in backups.
+        </p>
+        <div className="token-row">
+          <input
+            type={showToken ? 'text' : 'password'}
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            placeholder="lip_…"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <button onClick={() => setShowToken((v) => !v)}>{showToken ? 'Hide' : 'Show'}</button>
+          <button className="primary" disabled={token.trim() === savedToken} onClick={storeToken}>
+            Save
+          </button>
+        </div>
+        <p className="hint small">{savedToken ? 'Token saved.' : 'No token saved.'}</p>
+        <p className="hint small">Lichess games counted (speeds):</p>
+        <div className="segmented">
+          {SPEEDS.map((sp: Speed) => (
+            <button
+              key={sp}
+              className={settings.explorer.speeds.includes(sp) ? 'selected' : ''}
+              onClick={() => {
+                const speeds = toggleIn(settings.explorer.speeds, sp)
+                if (speeds.length) update({ explorer: { ...settings.explorer, speeds } })
+              }}
+            >
+              {sp[0].toUpperCase() + sp.slice(1)}
+            </button>
+          ))}
+        </div>
+        <p className="hint small">Player ratings (each group runs up to the next; 2500 = 2500 and up):</p>
+        <div className="segmented">
+          {RATINGS.map((r) => (
+            <button
+              key={r}
+              className={settings.explorer.ratings.includes(r) ? 'selected' : ''}
+              onClick={() => {
+                const ratings = toggleIn(settings.explorer.ratings, r as number).sort((a, b) => a - b)
+                if (ratings.length) update({ explorer: { ...settings.explorer, ratings } })
+              }}
+            >
+              {r}
             </button>
           ))}
         </div>
