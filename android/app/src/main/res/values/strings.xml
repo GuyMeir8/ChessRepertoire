@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Chess Repertoire</string>
+    <string name="title_activity_main">Chess Repertoire</string>
+    <string name="package_name">com.chessrepertoire.app</string>
+    <string name="custom_url_scheme">com.chessrepertoire.app</string>
+</resources>

@@ -33,3 +33,6 @@ dist-ssr
 # Personal repertoire data - never commit (code may be public, repertoires are private)
 *.chessrep.json
 /private/
+
+# Built Android app copies
+/apk/
