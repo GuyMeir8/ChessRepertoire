@@ -10,7 +10,7 @@ Owner: Guy (chess.com ~2000 rapid / ~2100 blitz). Single user, no cloud backend.
 | Concern | Choice | Why |
 |---|---|---|
 | App type | Web app (TypeScript + React, built with Vite) | One codebase for desktop and Android |
-| Desktop | Runs in the browser; installable as a PWA, hosted as a static site (e.g. GitHub Pages) and cached for offline use | No separate desktop build |
+| Desktop | Runs in the browser; installable as a PWA, hosted on GitHub Pages (https://guymeir8.github.io/ChessRepertoire/) and cached for offline use. Every push to main republishes it. A new version found when the app opens is switched to at once (one automatic reload) | No separate desktop build |
 | Android | Same web app wrapped with **Capacitor** → APK | Native notifications, file access, Share sheet |
 | Board UI | **chessground** (Lichess's board; npm package `@lichess-org/chessground` — the old `chessground` name is deprecated) | Best-in-class; arrows & square highlights built in |
 | Chess rules | **chess.js** | Legal moves, FEN, SAN, PGN parsing |

@@ -18,9 +18,10 @@ export default defineConfig({
     qrcode(),
     VitePWA({
       disable: !webBuild,
-      // A new version is downloaded in the background and used from the next
-      // time the app is opened (never swapped in mid-session).
-      registerType: 'prompt',
+      // A new version found when the app opens is switched to at once (the
+      // page reloads itself, see src/main.tsx). Everything is saved as it
+      // changes, so the reload loses nothing.
+      registerType: 'autoUpdate',
       injectRegister: 'auto',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
