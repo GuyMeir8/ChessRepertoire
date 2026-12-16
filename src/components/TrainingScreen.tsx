@@ -136,8 +136,10 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
 
       const path = pathTo(f.tree, next.nodeId)
       let replay: string[]
-      if (next.followed && fromNodeId) {
-        // Board already shows the position after our move: just play the reply.
+      if (fromNodeId && path.includes(fromNodeId)) {
+        // The next position continues the line on the board (chosen to follow
+        // it, or it just happens to): no need to replay from earlier, only the
+        // moves since.
         replay = path.slice(path.indexOf(fromNodeId) + 1)
       } else {
         const start = st.replayPlies < 0 ? 0 : Math.max(0, path.length - 1 - st.replayPlies)

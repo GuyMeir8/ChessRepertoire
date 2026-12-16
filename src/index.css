@@ -1258,3 +1258,82 @@ textarea {
 .editor-header > .track-toggle {
   flex-shrink: 0;
 }
+
+/* Folders in the repertoire list */
+.folder-row {
+  flex-wrap: nowrap;
+}
+
+.folder-row .file-open {
+  min-width: 0;
+}
+
+.folder-icon {
+  flex: 0 0 auto;
+  width: 1.1rem;
+  font-size: 1.15rem;
+  line-height: 1;
+  text-align: center;
+}
+
+.folder-title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.folder-title-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.folder-title-text h1 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-crumbs {
+  font-size: 0.8rem;
+  color: #a0a4ab;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.folder-crumbs .link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #8fb0ff;
+  font-size: inherit;
+}
+
+.folder-picker {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.split-content {
+  margin-bottom: 0.9rem;
+}
+
+/* Inside a folder: on narrow screens the buttons go below the folder name. */
+.screen-header {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.screen-header .header-buttons {
+  margin-left: auto;
+}
+
+.screen-header .header-buttons button {
+  white-space: nowrap;
+}
+
+.folder-title {
+  flex: 1 1 13rem;
+}

@@ -280,3 +280,22 @@ export function setQuestions(tree: MoveTree, nodeId: string, questions: Question
   const node: MoveNode = questions.length ? { ...rest, questions } : rest
   return { ...tree, nodes: { ...tree.nodes, [nodeId]: { ...node, modifiedAt: Date.now() } } }
 }
+
+/**
+ * Just one line: the moves from the start down to `nodeId` (no sidelines on
+ * the way), then everything after it. Used to split a repertoire.
+ */
+export function extractLine(tree: MoveTree, nodeId: string): MoveTree {
+  const path = pathTo(tree, nodeId)
+  const nodes: Record<string, MoveNode> = {}
+  path.forEach((id, i) => {
+    if (i === path.length - 1) return
+    // Now the only move here, so no longer an "also acceptable" alternative.
+    const { alsoAcceptable: _, ...node } = tree.nodes[id]
+    nodes[id] = { ...node, children: [path[i + 1]] }
+  })
+  for (const id of subtreeIds(tree, nodeId)) nodes[id] = tree.nodes[id]
+  const { alsoAcceptable: _, ...last } = nodes[nodeId]
+  nodes[nodeId] = last
+  return { rootId: tree.rootId, nodes }
+}

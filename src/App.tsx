@@ -73,6 +73,7 @@ function App() {
           initialNodeId={screen.nodeId}
           onBack={toList}
           onTrain={toTraining}
+          onOpenFile={(fileId) => setScreen({ kind: 'editor', fileId })}
         />
       )
     case 'training':

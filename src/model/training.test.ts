@@ -18,11 +18,24 @@ const ids = cards.map((c) => c.cardId)
 const cardAt = (sans: string[]) => cards.find((c) => c.nodeIds.includes(nodeAt(tree, sans)))!.cardId
 
 describe('chooseNext', () => {
-  it('starts with the first queued card', () => {
+  it('in follow order starts with the first queued card', () => {
     const s = createSession('f', 'review', null, ids)
-    const next = chooseNext(s, { tree, cards: cardMap, order: 'random' })!
+    const next = chooseNext(s, { tree, cards: cardMap, order: 'follow' })!
     expect(next.cardId).toBe(ids[0])
     expect(next.followed).toBe(false)
+  })
+
+  it('in random and mixed order jumps to any queued card, not just the first (Review too)', () => {
+    const s = createSession('f', 'review', null, ids)
+    for (const order of ['random', 'mixed'] as const) {
+      expect(chooseNext(s, { tree, cards: cardMap, order, rng: seq(0.99) })!.cardId).toBe(ids[ids.length - 1])
+      expect(chooseNext(s, { tree, cards: cardMap, order, rng: seq(0) })!.cardId).toBe(ids[0])
+    }
+  })
+
+  it('in random order does not jump straight back to the card just answered', () => {
+    const s = startCard(createSession('f', 'review', null, ids.slice(0, 2)), { cardId: ids[0], nodeId: '', followed: false })
+    expect(chooseNext(s, { tree, cards: cardMap, order: 'random', rng: seq(0) })!.cardId).toBe(ids[1])
   })
 
   it('follows the line after a correct answer when ordered to', () => {

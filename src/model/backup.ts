@@ -2,7 +2,8 @@
 // moving between the user's own devices or for safekeeping. Optionally
 // includes training progress.
 
-import { db, getDeviceName, type CardRecord, type RepertoireFile, type ReviewRecord } from './db'
+import { db, getDeviceName, type CardRecord, type Folder, type RepertoireFile, type ReviewRecord } from './db'
+import { folderAndDescendants, folderPath } from './folders'
 import { newId } from './id'
 import { mergeTrees, type MergeResult } from './merge'
 
@@ -22,11 +23,18 @@ export interface Backup {
   exportedAt: number
   device: string
   entries: BackupEntry[]
+  /** Folders the repertoires are in (and their parent folders), so the import can rebuild them. */
+  folders?: Folder[]
 }
 
 // ---------------------------------------------------------------- export
 
-export async function createBackup(fileIds: string[], includeTraining: boolean, now = Date.now()): Promise<Backup> {
+/**
+ * `withFolders`: folders to include even if empty, with everything in them
+ * (for "back up everything" or sharing a folder). The folders of the given
+ * files are always included.
+ */
+export async function createBackup(fileIds: string[], includeTraining: boolean, now = Date.now(), withFolders: string[] = []): Promise<Backup> {
   const entries: BackupEntry[] = []
   for (const fileId of fileIds) {
     const file = await db.repertoires.get(fileId)
@@ -38,7 +46,13 @@ export async function createBackup(fileIds: string[], includeTraining: boolean, 
     }
     entries.push(entry)
   }
-  return { app: 'chess-repertoire', kind: 'backup', version: 1, exportedAt: now, device: await getDeviceName(), entries }
+  const all = await db.folders.toArray()
+  const wanted = new Set<string>()
+  const addPath = (id: string | null | undefined) => folderPath(all, id ?? null).forEach((f) => wanted.add(f.folderId))
+  for (const e of entries) addPath(e.file.folderId)
+  for (const id of withFolders) for (const d of folderAndDescendants(all, id)) addPath(d)
+  const folders = all.filter((f) => wanted.has(f.folderId))
+  return { app: 'chess-repertoire', kind: 'backup', version: 1, exportedAt: now, device: await getDeviceName(), entries, folders }
 }
 
 export function serializeBackup(backup: Backup): string {
@@ -97,25 +111,30 @@ export function parseBackup(text: string): Backup {
     }
     f.tombstones ??= []
   }
+  const folders = Array.isArray(data.folders) ? data.folders.filter((f) => f && typeof f.folderId === 'string' && typeof f.name === 'string') : []
   return {
     ...(data as Backup),
+    folders,
     entries: data.entries.map((e) => ({ ...e, cards: e.cards?.map(reviveDates), reviews: e.reviews })),
   }
 }
 
 export interface ImportPlan {
   entry: BackupEntry
+  /** The backup's folders (to place a new repertoire where it was). */
+  folders?: Folder[]
   /** This device's copy of the same repertoire, if there is one. */
   existing?: RepertoireFile
   /** What merging would do (only when `existing`). */
   merge?: MergeResult
 }
 
-export async function planImport(entry: BackupEntry): Promise<ImportPlan> {
+export async function planImport(entry: BackupEntry, folders: Folder[] = []): Promise<ImportPlan> {
   const existing = await db.repertoires.get(entry.file.fileId)
-  if (!existing) return { entry }
+  if (!existing) return { entry, folders }
   return {
     entry,
+    folders,
     existing,
     merge: mergeTrees(
       { tree: existing.tree, tombstones: existing.tombstones },
@@ -158,11 +177,33 @@ export async function applyImport(plan: ImportPlan, mode: ImportMode, now = Date
     }
   }
 
-  await db.transaction('rw', db.repertoires, db.cards, db.reviews, async () => {
+  await db.transaction('rw', db.repertoires, db.cards, db.reviews, db.folders, async () => {
+    // Folder: the more recently chosen placement wins; this device's copy
+    // stays where it is unless it was moved on the other device later.
+    await importFolders(plan.folders ?? [])
+    const local = plan.existing
+    const useIncoming = !local || mode === 'copy' || (incoming.placedAt ?? 0) > (local.placedAt ?? 0)
+    const wanted = useIncoming ? (incoming.folderId ?? null) : (local.folderId ?? null)
+    file = {
+      ...file,
+      folderId: wanted && (await db.folders.get(wanted)) ? wanted : null,
+      placedAt: useIncoming ? (incoming.placedAt ?? now) : local.placedAt,
+    }
     await db.repertoires.put(file)
     await importTraining(file.fileId, plan.entry, rekey)
   })
   return file.fileId
+}
+
+/**
+ * Bring in a backup's folders. Folders are matched by id: missing ones are
+ * added; where both have one, the more recently renamed or moved version wins.
+ */
+async function importFolders(incoming: Folder[]): Promise<void> {
+  for (const f of incoming) {
+    const local = await db.folders.get(f.folderId)
+    if (!local || f.modifiedAt > local.modifiedAt) await db.folders.put(f)
+  }
 }
 
 /**
@@ -205,8 +246,11 @@ export async function createFromTree(
   color: RepertoireFile['color'],
   tree: RepertoireFile['tree'],
   now = Date.now(),
+  folderId: string | null = null,
 ): Promise<string> {
   const file: RepertoireFile = {
+    folderId,
+    placedAt: now,
     fileId: newId(),
     name,
     color,

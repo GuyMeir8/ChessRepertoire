@@ -46,6 +46,13 @@ No cloud sync. Devices exchange files manually (see §7).
 ## 3. Repertoire & File Management
 
 - Create / rename / duplicate / delete repertoire files.
+- **Folders** (added 2026-12-16): the list can hold folders, and folders can hold repertoires and other folders, to any depth (e.g. Caro-Kann › Advance, Exchange › Panov). Tap a folder to open it; ← and the path above the name go back up. Folders come first (by name), then repertoires (most recently edited first). A folder shows how many repertoires it holds (including subfolders) and how many positions are due.
+  - "+ New" offers a repertoire or a folder, created in the folder being shown. PGN imports also go there.
+  - Folder ⋯ menu: rename, move to folder, share/download backup (everything inside, subfolders included), share/download as PGN (one game per repertoire), delete. Deleting a non-empty folder asks: delete only the folder (contents move up a level) or everything inside (cannot be undone).
+  - Repertoire ⋯ menu: "Move to folder…".
+  - Folders only organise the list; training is still per repertoire.
+  - Backups carry the folders of the repertoires in them (and their parent folders), so importing rebuilds the structure. Folders are matched by id; the more recently renamed/moved version wins. Each repertoire remembers when it was last moved; when importing, the more recent placement wins. A "back up everything" backup includes empty folders too. Sharing one repertoire or one folder shares only that, which is how part of a repertoire is sent to someone.
+- **New repertoire from this line** (move menu, on saved moves): creates a new repertoire from the selected move, either *only this line* (the moves leading to it, without sidelines on the way, then everything after it) or *the whole repertoire* with this line made the main line. Name, color and folder are chosen in the dialog (defaults: "<file> – <move>", same color, same folder). Training progress for the positions it contains is copied. The original is not changed. This is how a file that has grown too big is split.
 - Metadata: color, description (file and per-variation), last modified time, device last edited on.
 - File list shows: name, color, number of positions, cards due today.
 - Board orientation follows the file's color. Flipping is rare, so it lives in the editor's ⋯ menu (with Share/Download as PGN and backup), not in the main button row; a flip lasts until the editor is left.
@@ -78,11 +85,12 @@ No cloud sync. Devices exchange files manually (see §7).
 
 ### 5.3 Flow
 - Opponent moves are auto-played; the user answers only on their own turn.
-- Before each card, the board replays the last **N** half-moves leading to the position (setting: 0 … all). When following a line, only the opponent's reply is played.
+- Before each card, the board replays the last **N** half-moves leading to the position (setting: 0 … all). When the next position continues the line already on the board (whether chosen by Follow line or by chance), there is no replay: only the moves since are played, usually just the opponent's reply.
 - Order after an answer (setting):
   - **Follow line**: continue down the same variation.
-  - **Random**: jump to another card.
-  - **Mixed**: follow the line with some probability, otherwise jump.
+  - **Random**: jump to a randomly chosen card (in Review too: the due list is not taken in order). Not straight back to the card just answered when others are left.
+  - **Mixed**: follow the line with some probability, otherwise jump to a random card.
+  - Follow line, when it has to jump (end of a line), takes the next card in order: Review's due list (earliest in the line first), Drill's shuffled list.
 - Wrong answer: show the correct move as an arrow (main move green, other accepted moves blue), allow retry; card graded as failed. An "also acceptable" move counts as correct, with a note naming the main move.
 - After an answer with a comment, or an accepted alternative, the session pauses on a Continue button; otherwise it moves on automatically.
 - **Stop & open**: end the session and open the editor on the current position (to investigate / annotate).

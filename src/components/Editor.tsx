@@ -8,6 +8,7 @@ import { Chess } from 'chess.js'
 import Dialog from './Dialog'
 import StartTrainingDialog from './StartTrainingDialog'
 import MoveTreeView from './MoveTreeView'
+import SplitDialog from './SplitDialog'
 import { exportBackup, exportPgnFile } from '../platform/exportActions'
 import { exportVerb } from '../platform/files'
 import { getFile, saveTree, type RepertoireFile } from '../model/db'
@@ -42,6 +43,8 @@ interface Props {
   onBack: () => void
   /** A training session was started: go to the training screen. */
   onTrain: () => void
+  /** Open another repertoire (e.g. one just split off). */
+  onOpenFile: (fileId: string) => void
 }
 
 /** Loads the file, then shows the editor. */
@@ -74,7 +77,7 @@ function moveTitle(node: MoveNode): string {
   return node.ply % 2 === 1 ? `${n}. ${node.san}` : `${n}... ${node.san}`
 }
 
-export default function Editor({ fileId, initialNodeId, onBack, onTrain }: Props) {
+export default function Editor({ fileId, initialNodeId, onBack, onTrain, onOpenFile }: Props) {
   const [file, setFile] = useState<RepertoireFile | null | undefined>(undefined)
 
   useEffect(() => {
@@ -91,7 +94,7 @@ export default function Editor({ fileId, initialNodeId, onBack, onTrain }: Props
       </main>
     )
   }
-  return <EditorLoaded file={file} initialNodeId={initialNodeId} onBack={onBack} onTrain={onTrain} />
+  return <EditorLoaded file={file} initialNodeId={initialNodeId} onBack={onBack} onTrain={onTrain} onOpenFile={onOpenFile} />
 }
 
 function EditorLoaded({
@@ -99,11 +102,13 @@ function EditorLoaded({
   initialNodeId,
   onBack,
   onTrain,
+  onOpenFile,
 }: {
   file: RepertoireFile
   initialNodeId?: string
   onBack: () => void
   onTrain: () => void
+  onOpenFile: (fileId: string) => void
 }) {
   const [tree, setTree] = useState<MoveTree>(file.tree)
   const [currentId, setCurrentId] = useState(
@@ -130,6 +135,8 @@ function EditorLoaded({
   const [bestMove, setBestMove] = useState<string | null>(null)
   /** Options for the current move (opened by holding or right-clicking it). */
   const [moveMenu, setMoveMenu] = useState(false)
+  /** "New repertoire from this line" dialog open. */
+  const [splitting, setSplitting] = useState(false)
 
   // Autosave: write to storage whenever the saved part of the tree changes.
   // Untracked (explored) moves never trigger a save.
@@ -399,11 +406,29 @@ function EditorLoaded({
                 Add question <span className="menu-help">Asked in training when this position comes up</span>
               </button>
             )}
+            {!current.explored && (
+              <button onClick={() => (setSplitting(true), setMoveMenu(false))}>
+                New repertoire from this line…{' '}
+                <span className="menu-help">Split this line into a file of its own, or copy the file with it as the main line</span>
+              </button>
+            )}
             <button className="danger" onClick={() => (requestDelete(), setMoveMenu(false))}>
               Delete from here <span className="menu-help">This move and everything after it</span>
             </button>
           </div>
         </Dialog>
+      )}
+      {splitting && canEdit && !current.explored && (
+        <SplitDialog
+          file={{ ...file, tree: savedPart(tree), tombstones }}
+          nodeId={currentId}
+          moveLabel={moveTitle(current)}
+          onClose={() => setSplitting(false)}
+          onCreated={(id) => {
+            setSplitting(false)
+            onOpenFile(id)
+          }}
+        />
       )}
       {showMenu && (
         <Dialog title={file.name} onClose={() => setShowMenu(false)}>

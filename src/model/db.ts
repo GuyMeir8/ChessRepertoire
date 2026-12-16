@@ -20,6 +20,21 @@ export interface RepertoireFile {
   lastEditedOn: string
   tree: MoveTree
   tombstones: Tombstone[]
+  /** The folder it is in; missing or null = top level. */
+  folderId?: string | null
+  /** When it was last moved to a folder (the newer placement wins when importing a backup). */
+  placedAt?: number
+}
+
+/** A folder in the repertoire list. Folders can hold files and other folders. */
+export interface Folder {
+  folderId: string
+  name: string
+  /** null = top level. */
+  parentId: string | null
+  createdAt: number
+  /** Last rename or move (the newer version wins when importing a backup). */
+  modifiedAt: number
 }
 
 interface Setting {
@@ -54,6 +69,7 @@ class RepertoireDB extends Dexie {
   settings!: EntityTable<Setting, 'key'>
   cards!: EntityTable<CardRecord, 'cardId'>
   reviews!: EntityTable<ReviewRecord, 'id'>
+  folders!: EntityTable<Folder, 'folderId'>
 
   constructor() {
     super('chess-repertoire')
@@ -67,6 +83,14 @@ class RepertoireDB extends Dexie {
       settings: 'key',
       cards: 'cardId, fileId',
       reviews: '++id, cardId, fileId, at',
+    })
+    // Version 3: folders.
+    this.version(3).stores({
+      repertoires: 'fileId, modifiedAt',
+      settings: 'key',
+      cards: 'cardId, fileId',
+      reviews: '++id, cardId, fileId, at',
+      folders: 'folderId, parentId',
     })
   }
 }
@@ -115,6 +139,7 @@ export interface FileSummary {
   modifiedAt: number
   lastEditedOn: string
   positions: number
+  folderId: string | null
 }
 
 export async function listFiles(): Promise<FileSummary[]> {
@@ -127,6 +152,7 @@ export async function listFiles(): Promise<FileSummary[]> {
     lastEditedOn: f.lastEditedOn,
     // The start position is not a repertoire position, so it is not counted.
     positions: countPositions(f.tree) - 1,
+    folderId: f.folderId ?? null,
   }))
 }
 
@@ -134,9 +160,11 @@ export function getFile(fileId: string): Promise<RepertoireFile | undefined> {
   return db.repertoires.get(fileId)
 }
 
-export async function createFile(name: string, color: RepColor): Promise<string> {
+export async function createFile(name: string, color: RepColor, folderId: string | null = null): Promise<string> {
   const now = Date.now()
   const file: RepertoireFile = {
+    folderId,
+    placedAt: now,
     fileId: newId(),
     name,
     color,

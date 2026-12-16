@@ -132,7 +132,14 @@ export function chooseNext(session: TrainingSession, ctx: NextContext, afterNode
     }
   }
 
-  const cardId = session.queue[0]
+  // Jump. "Follow line" takes the next card in queue order (Review: the
+  // scheduler's order, earliest in the line first). Random and Mixed pick any
+  // queued card, except the one just answered when there is another.
+  let cardId = session.queue[0]
+  if (ctx.order !== 'follow') {
+    const others = session.queue.filter((id) => id !== session.current?.cardId)
+    cardId = pick(others.length ? others : session.queue, rng)
+  }
   const card = ctx.cards.get(cardId)
   if (!card) return null
   const nodeChoices = card.nodeIds.filter((id) => !scope || scope.has(id))

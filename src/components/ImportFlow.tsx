@@ -16,6 +16,8 @@ interface Props {
   onOpen: (fileId: string) => void
   /** Text or a link handed to the app (Android "Open with" / "Share to"). */
   start?: Incoming
+  /** Folder a new repertoire from a PGN goes into (the one being shown). */
+  folderId?: string | null
 }
 
 type Step =
@@ -39,7 +41,7 @@ export function previewLines(p: MergePreview): string[] {
   return out
 }
 
-export default function ImportFlow({ onClose, onOpen, start }: Props) {
+export default function ImportFlow({ onClose, onOpen, start, folderId = null }: Props) {
   const [step, setStep] = useState<Step>(start?.kind === 'link' ? { k: 'link', url: start.url, busy: true } : { k: 'choose' })
   const [changed, setChanged] = useState(false)
   const close = () => onClose(changed)
@@ -64,7 +66,7 @@ export default function ImportFlow({ onClose, onOpen, start }: Props) {
     try {
       if (looksLikeBackup(text)) {
         const backup = parseBackup(text)
-        const plans = await Promise.all(backup.entries.map(planImport))
+        const plans = await Promise.all(backup.entries.map((e) => planImport(e, backup.folders)))
         await runBackup(backup, plans, 0, [])
       } else {
         const result = importPgn(text)
@@ -216,6 +218,7 @@ export default function ImportFlow({ onClose, onOpen, start }: Props) {
       return (
         <PgnDialog
           result={step.result}
+          folderId={folderId}
           onCancel={close}
           onCreated={(id) => {
             setChanged(true)
@@ -314,11 +317,13 @@ export default function ImportFlow({ onClose, onOpen, start }: Props) {
 
 function PgnDialog({
   result,
+  folderId,
   onCancel,
   onCreated,
   onAddTo,
 }: {
   result: PgnImport
+  folderId: string | null
   onCancel: () => void
   onCreated: (fileId: string) => void
   onAddTo: (fileId: string) => void
@@ -398,7 +403,7 @@ function PgnDialog({
           <button
             className="primary"
             disabled={!name.trim()}
-            onClick={async () => onCreated(await createFromTree(name.trim(), color, result.tree))}
+            onClick={async () => onCreated(await createFromTree(name.trim(), color, result.tree, Date.now(), folderId))}
           >
             Create
           </button>
