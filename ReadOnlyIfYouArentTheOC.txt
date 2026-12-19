@@ -1,0 +1,23 @@
+Hi! You're welcome to read this code and to use the app.
+
+Cloud sync ("Sync between devices" in Settings) is private: it is tied to the
+original creator's own Firebase project and refuses everyone else. Signing in
+on the website or in a copy of the app will show "Sync is private to this
+app's owner". Everything else in the app works without it.
+
+To have sync for yourself, make your own copy with your own Firebase project:
+
+1. Fork or download this repository.
+2. Create a Firebase project of your own: follow docs/firebase-setup.md.
+   In step 2 add the web address your copy will be served from as an
+   authorized domain.
+3. Put your project's web config in src/sync/config.ts.
+4. Android app: make your own signing key, register its SHA-1 in your
+   Firebase project, and put your google-services.json in android/app/.
+   (Android's Google sign-in only works with the project and signing key the
+   app was built for, so you need your own build.)
+5. Sign in once, copy your User UID (Firebase console -> Authentication ->
+   Users), put it in place of OWNER_UID in firestore.rules, and paste those
+   rules into Firestore -> Rules -> Publish.
+
+An AI coding assistant can walk you through all of this.

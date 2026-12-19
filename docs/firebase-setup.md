@@ -17,8 +17,11 @@ free Spark plan. About 10 minutes.
 1. **Build → Firestore Database → Create database**.
 2. Location: any nearby region (e.g. `eur3` or `europe-west1`); it cannot be
    changed later. Start in **production mode**.
-3. **Rules** tab: replace everything with the contents of `firestore.rules`
-   in this repository, then **Publish**.
+3. **Rules** tab: until the first sign-in, leave the default rules (they
+   refuse everyone). After signing in once in the app, copy your **User UID**
+   (Authentication → Users), put it in place of `OWNER_UID` in
+   `firestore.rules`, paste that into the Rules tab, then **Publish**. Only
+   that account can then use the project.
 
 ## 4. Web app (website and desktop app)
 1. **Project settings (gear) → General → Your apps → Web (</>)**. Nickname:

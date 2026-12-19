@@ -56,7 +56,8 @@ function describeError(err: unknown): string {
   if (code === 'auth/unauthorized-domain') return 'This web address is not allowed to sign in (Firebase → Authentication → Authorized domains).'
   if (code === 'auth/popup-blocked') return 'The sign-in window was blocked. Allow pop-ups and try again.'
   if (code === 'auth/network-request-failed' || code === 'unavailable') return 'No internet connection.'
-  if (code === 'permission-denied') return 'The cloud refused access (check the Firestore rules).'
+  if (code === 'permission-denied')
+    return "Sync is private to this app's owner. To sync your own devices, see ReadOnlyIfYouArentTheOC.txt in the app's GitHub project."
   return (err as Error)?.message ?? String(err)
 }
 

@@ -1,11 +1,15 @@
 rules_version = '2';
 
-// Chess Repertoire: each signed-in person can read and write only their own
-// folder, users/<their id>/... Nobody else, signed in or not, can see it.
+// Chess Repertoire: only the owner's account can use this Firebase project.
+// Replace OWNER_UID with the owner's Firebase user id (Firebase console →
+// Authentication → Users → User UID) before publishing these rules.
+// Everyone else, signed in or not, is refused.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if request.auth != null
+                         && request.auth.uid == uid
+                         && uid == 'OWNER_UID';
     }
   }
 }
