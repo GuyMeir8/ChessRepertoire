@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "908334791653",
+    "project_id": "chess-repertoire-69203",
+    "storage_bucket": "chess-repertoire-69203.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:908334791653:android:bbf54b624cc2445c044d0c",
+        "android_client_info": {
+          "package_name": "com.chessrepertoire.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "908334791653-l2kj4v6dudhctantvv0kllp0uaqtgn91.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.chessrepertoire.app",
+            "certificate_hash": "cf7f260c24256fb5e1ff43967b7616bfc3022f43"
+          }
+        },
+        {
+          "client_id": "908334791653-o2dqkejm6mhlameecm0mrvvdr045540b.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBdlRvuy636Twtgymo2Ky2cChAAJTRStr8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "908334791653-o2dqkejm6mhlameecm0mrvvdr045540b.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
