@@ -1,7 +1,7 @@
 # Chess Repertoire Trainer — Specification
 
 Personal app for building opening repertoires and training them with spaced repetition.
-Owner: Guy (chess.com ~2000 rapid / ~2100 blitz). Single user, no cloud backend.
+Owner: Guy (chess.com ~2000 rapid / ~2100 blitz). Single user. Optional cloud sync through Firebase (§7.4).
 
 ---
 
@@ -25,7 +25,7 @@ Hosting & privacy (decided): the source code may be public (e.g. a public GitHub
 
 Offline: the whole app works offline (Android APK bundles everything; desktop PWA caches the app). Only the Lichess explorer and sharing files between devices need internet.
 
-No cloud sync. Devices exchange files manually (see §7).
+Devices stay in step through optional cloud sync (§7.4, added 2026-12-19). Without it, devices exchange backup files (§7).
 
 ---
 
@@ -150,6 +150,20 @@ No cloud sync. Devices exchange files manually (see §7).
 - Import from a link: a Lichess study (any study or chapter link imports the whole study, every chapter) or game, a GitHub file page (converted to the raw file), or any address serving a PGN/backup that allows apps to download it. The Lichess token is sent to Lichess only; private studies need a token with the "Read private studies" permission. Lichess refuses a token lacking that permission even for public studies, so the app retries without the token.
 - Games of other variants (Crazyhouse, Chess960…) in an imported PGN are skipped with a note.
 
+### 7.4 Cloud sync (added 2026-12-19)
+- Optional. Settings → "Sync between devices" → Sign in with Google, on each device, with the same account. Uses a Firebase project of its own (not shared with other apps; setup in `docs/firebase-setup.md`, free Spark plan). Until the project's config is in `src/sync/config.ts` the section is hidden.
+- What syncs: repertoires, folders, training progress (per-position schedule and review history). Not synced: settings, the paused training session, the Lichess token.
+- Storage: Firestore `users/<uid>/items/<id>`, one record per repertoire, per repertoire's training state, per repertoire per month of review history, and per folder; data stored as JSON text. Access rules (`firestore.rules`): a signed-in person reads and writes only their own `users/<uid>`. The Firebase config in the code is not secret.
+- The device's own storage stays the main copy: everything works offline, and sync catches up when online. Firebase is loaded only once sync is used.
+- When: app start, coming back to the screen, going off screen, connection back, ~4 s after a change, every 5 min while on screen, "Sync now".
+- Each sync: send deletions, download records changed since the last sync, merge, upload what differs from the cloud (compared by fingerprint, so unchanged things are not re-sent).
+- Merging: repertoires move by move with the §7.2 rules; ties settled the same way on every device (and the same move added on two devices gets one shared id), so devices converge. Training: the more recently reviewed state of each position wins; review history is combined. Folders: the later rename/move wins. Name/color/description: the later edit wins; folder placement: the later move wins.
+- Deletions sync (the record stays as a "deleted at" marker). A repertoire or folder changed on another device after it was deleted is kept.
+- An open editor takes in changes arriving for its repertoire (moves being explored are kept); the repertoire list refreshes.
+- A repertoire too big for one record (~0.9 MB of text) is not synced and Settings says so.
+- Sign out keeps this device's repertoires (they stop syncing). Signing in with a different account merges this device's repertoires into that account.
+- Android: sign-in goes through Android's Google sign-in (`@capacitor-firebase/authentication`, needs `android/app/google-services.json` and the signing key's SHA-1 registered in Firebase); the website uses Firebase's sign-in window (`guymeir8.github.io` must be an authorized domain).
+
 ---
 
 ## 8. Settings
@@ -173,6 +187,6 @@ No cloud sync. Devices exchange files manually (see §7).
 5. **Polish**: notifications, UI refinement, URL import.
 
 ## 10. Out of Scope (for now)
-- Cloud sync, accounts, multi-user.
+- Multi-user features (sharing is by file, §7.3).
 - Storage-usage dashboard (repertoires are tiny).
 - iOS.

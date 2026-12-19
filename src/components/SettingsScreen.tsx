@@ -4,6 +4,7 @@ import { clearExplorerCache, RATINGS, SPEEDS, type Speed } from '../explorer/lic
 import type { TrainingOrder } from '../model/training'
 import { exportBackup } from '../platform/exportActions'
 import { exportVerb, isNativeApp } from '../platform/files'
+import SyncSection from './SyncSection'
 import { askNotificationPermission, rescheduleReminders } from '../platform/notifications'
 
 interface Props {
@@ -241,6 +242,8 @@ export default function SettingsScreen({ onBack }: Props) {
           ))}
         </div>
       </section>
+
+      <SyncSection />
 
       <section className="setting">
         <h2>Backup</h2>

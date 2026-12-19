@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { onSyncedData } from '../sync/status'
 import Dialog from './Dialog'
 import StartTrainingDialog from './StartTrainingDialog'
 import ImportFlow from './ImportFlow'
@@ -123,6 +124,8 @@ export default function FileList({ onOpen, onTrain, onSettings, incoming, onInco
 
   useEffect(() => {
     reload()
+    // Changes arriving from another device.
+    return onSyncedData(() => void reload())
   }, [])
 
   const known = new Set(folders.map((f) => f.folderId))

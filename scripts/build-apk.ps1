@@ -9,6 +9,12 @@ $root = Split-Path -Parent $PSScriptRoot
 # Java bundled with Android Studio; the Android SDK path comes from android\local.properties.
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 
+# Sync sign-in needs the Firebase project's Android settings file; without
+# it the app would close at start-up. See docs\firebase-setup.md.
+if (-not (Test-Path (Join-Path $root 'android\app\google-services.json'))) {
+    throw 'android\app\google-services.json is missing (Firebase setup, docs\firebase-setup.md step 5).'
+}
+
 Push-Location $root
 try {
     Write-Host '1/3 Building the web app...'

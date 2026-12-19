@@ -9,6 +9,8 @@ import Dialog from './Dialog'
 import StartTrainingDialog from './StartTrainingDialog'
 import MoveTreeView from './MoveTreeView'
 import SplitDialog from './SplitDialog'
+import { mergeTrees } from '../model/merge'
+import { onSyncedData } from '../sync/status'
 import { exportBackup, exportPgnFile } from '../platform/exportActions'
 import { exportVerb } from '../platform/files'
 import { getFile, saveTree, type RepertoireFile } from '../model/db'
@@ -147,6 +149,27 @@ function EditorLoaded({
     lastSaved.current = json
     saveTree(file.fileId, tree, tombstones)
   }, [tree, tombstones, file.fileId])
+
+  // Changes to this repertoire arriving from another device: combine them
+  // with what is on screen (moves being explored here are kept).
+  const latest = useRef({ tree, tombstones })
+  latest.current = { tree, tombstones }
+  useEffect(
+    () =>
+      onSyncedData(async (fileIds) => {
+        if (!fileIds.has(file.fileId)) return
+        const fresh = await getFile(file.fileId)
+        if (!fresh) return
+        const merged = mergeTrees(latest.current, fresh, true)
+        // Storage already has the other device's version: autosave writes
+        // only if what is on screen now differs from it.
+        lastSaved.current = JSON.stringify([savedPart(fresh.tree), fresh.tombstones])
+        setTree(merged.tree)
+        setTombstones(merged.tombstones)
+        setCurrentId((id) => (merged.tree.nodes[id] ? id : merged.tree.rootId))
+      }),
+    [file.fileId],
+  )
 
   const current = tree.nodes[currentId]
 

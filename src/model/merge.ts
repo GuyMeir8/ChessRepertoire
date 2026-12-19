@@ -49,8 +49,28 @@ function sameContent(a: MoveNode, b: MoveNode): boolean {
   )
 }
 
+/** Content that `sameContent` compares, as text (for tie-breaking). */
+function contentKey(n: MoveNode): string {
+  return JSON.stringify([n.comment ?? '', n.shapes ?? [], !!n.alsoAcceptable, n.questions ?? []])
+}
+
+/**
+ * Of two versions of something, the more recently changed one. On a tie,
+ * every device must pick the same one (or two syncing devices would keep
+ * swapping versions), so the tie is settled by comparing their content.
+ */
+function newer<T>(l: T, i: T, lAt: number, iAt: number, key: (x: T) => string): T {
+  if (iAt !== lAt) return iAt > lAt ? i : l
+  return key(i) < key(l) ? i : l
+}
+
 /** Combine this device's version (`local`) with an imported one. Pure: changes neither input. */
-export function mergeTrees(local: TreeState, incoming: TreeState): MergeResult {
+/**
+ * `sync`: merging for sync between devices. The same move added separately on
+ * two devices then gets the same id on both (the smaller one), so the devices
+ * end up with identical copies. Imports keep this device's ids instead.
+ */
+export function mergeTrees(local: TreeState, incoming: TreeState, sync = false): MergeResult {
   const L = local.tree.nodes
   const I = incoming.tree.nodes
 
@@ -61,7 +81,7 @@ export function mergeTrees(local: TreeState, incoming: TreeState): MergeResult {
 
   // Pair up the two versions' moves, from the start position down.
   function build(l: MoveNode | undefined, i: MoveNode | undefined): Pair {
-    const id = l?.id ?? i!.id
+    const id = sync && l && i && i.id < l.id ? i.id : (l?.id ?? i!.id)
     const lc = (l?.children ?? []).map((c) => L[c]).filter(Boolean)
     const ic = (i?.children ?? []).map((c) => I[c]).filter(Boolean)
     const used = new Set<MoveNode>()
@@ -75,7 +95,8 @@ export function mergeTrees(local: TreeState, incoming: TreeState): MergeResult {
     for (const b of ic) if (!used.has(b)) matches.push([undefined, b])
 
     // Move order (main line first) comes from the more recently changed version.
-    const incomingOrder = !!i && (!l || i.modifiedAt > l.modifiedAt)
+    const orderKey = (list: MoveNode[]) => list.map((x) => x.uci).join()
+    const incomingOrder = !!i && (!l || newer(lc, ic, l.modifiedAt, i.modifiedAt, orderKey) === ic)
     const rank = ([a, b]: [MoveNode | undefined, MoveNode | undefined]) =>
       incomingOrder
         ? b ? ic.indexOf(b) : ic.length + lc.indexOf(a!)
@@ -109,7 +130,7 @@ export function mergeTrees(local: TreeState, incoming: TreeState): MergeResult {
 
   function emit(p: Pair, parentId: string | null) {
     const { local: l, incoming: i } = p
-    const winner = l && i ? (i.modifiedAt > l.modifiedAt ? i : l) : (l ?? i)!
+    const winner = l && i ? newer(l, i, l.modifiedAt, i.modifiedAt, contentKey) : (l ?? i)!
     const children = p.children.filter((c) => keep.get(c))
     nodes[p.id] = {
       ...winner,
@@ -145,6 +166,7 @@ export function mergeTrees(local: TreeState, incoming: TreeState): MergeResult {
   const tombstones: Tombstone[] = [...deletedAt]
     .filter(([id]) => !nodes[id])
     .map(([nodeId, at]) => ({ nodeId, deletedAt: at }))
+    .sort((a, b) => (a.nodeId < b.nodeId ? -1 : 1))
 
   return { tree: { rootId: root.id, nodes }, tombstones, preview }
 }
