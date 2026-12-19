@@ -109,7 +109,7 @@ No cloud sync. Devices exchange files manually (see §7).
 
 - Attach to any saved move node (or the start position); the question is about the position after that move. Written in the editor's annotation panel ("+ Question"); moves with questions show a "Q" badge in the move list.
 - Types:
-  - **Multiple choice**: prompt + options, one or more correct.
+  - **Multiple choice**: prompt + options, one or more correct. In training the options are shown in a new random order each time, so their position is not what gets memorised.
   - **Square click**: prompt (e.g. "Where does the dark-squared bishop belong?"); answer = one or more correct squares tapped on the board (picked on a small board in the question editor).
 - Each question is its own card with its own FSRS schedule (counts toward New positions per day like any new card).
 - In training, a question is asked when the line reaches its move, before the move card at that position (Follow line order); otherwise it comes up like any other card.

@@ -124,6 +124,8 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     [persist],
   )
 
+  /** Counts cards shown, so each showing of a question gets a fresh answer order. */
+  const [shownCount, setShownCount] = useState(0)
   /** Show a card: replay the moves leading to it, then wait for the answer. */
   const present = useCallback(
     async (next: NextCard, f: RepertoireFile, s: TrainingSession, st: AppSettings, fromNodeId?: string) => {
@@ -133,6 +135,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
       setFeedback(null)
       setShapes([])
       setPicked([])
+      setShownCount((c) => c + 1)
 
       const path = pathTo(f.tree, next.nodeId)
       let replay: string[]
@@ -481,6 +484,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
             )}
             {question && (
               <QuestionPrompt
+                key={shownCount}
                 card={question}
                 context={node && node.ply > 0 ? lineText(file.tree, node.id) : 'Start position'}
                 picked={picked}
@@ -538,13 +542,17 @@ function QuestionPrompt({
 }) {
   const q = card.question
   const expected = q.kind === 'choice' ? q.correct.length : q.squares.length
+  // Answers in a new random order each time the question is shown, so their
+  // position is not memorised instead of the answer. (Indices stay the stored ones.)
+  const [order] = useState(() => shuffled(q.kind === 'choice' ? q.options.map((_, i) => i) : []))
   return (
     <div className="question-ask">
       <span className="hint small">Question after {context}</span>
       <strong className="question-text">{q.prompt}</strong>
       {q.kind === 'choice' ? (
         <div className="question-options">
-          {q.options.map((o, i) => {
+          {order.map((i) => {
+            const o = q.options[i]
             const cls = !answering
               ? q.correct.includes(i)
                 ? 'right'
@@ -574,4 +582,14 @@ function QuestionPrompt({
       )}
     </div>
   )
+}
+
+/** A copy of `items` in random order (Fisher-Yates). */
+function shuffled<T>(items: T[]): T[] {
+  const a = [...items]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j], a[i]]
+  }
+  return a
 }
