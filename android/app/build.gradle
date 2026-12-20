@@ -23,10 +23,10 @@ android {
         }
     }
     // Release signing key. Kept OUTSIDE the project (never committed), in
-    // %USERPROFILE%\ChessRepertoireSigning: chessrep-release.p12 plus
+    // %USERPROFILE%\SigningCodes\ChessRepertoireSigning: chessrep-release.p12 plus
     // keystore.properties (storeFile, storePassword, keyAlias, keyPassword).
     // Every update must be signed with this same key, so back it up.
-    def signingDir = new File(System.getProperty('user.home'), 'ChessRepertoireSigning')
+    def signingDir = new File(System.getProperty('user.home'), 'SigningCodes/ChessRepertoireSigning')
     def signingProps = new File(signingDir, 'keystore.properties')
     signingConfigs {
         release {
@@ -67,7 +67,7 @@ apply from: 'capacitor.build.gradle'
 // Fail clearly (instead of producing an unsigned APK) when building a release
 // without the signing key.
 gradle.taskGraph.whenReady { graph ->
-    def props = new File(new File(System.getProperty('user.home'), 'ChessRepertoireSigning'), 'keystore.properties')
+    def props = new File(new File(System.getProperty('user.home'), 'SigningCodes/ChessRepertoireSigning'), 'keystore.properties')
     if (graph.allTasks.any { it.name.contains('Release') } && !props.exists()) {
         throw new GradleException("Release signing key not found: ${props}. See scripts/build-apk.ps1.")
     }

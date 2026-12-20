@@ -38,7 +38,7 @@ free Spark plan. About 10 minutes.
    signing key's password, which only Guy types):
 
    ```
-   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -list -v -keystore "$env:USERPROFILE\ChessRepertoireSigning\chessrep-release.p12" -alias chessrep
+   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -list -v -keystore "$env:USERPROFILE\SigningCodes\ChessRepertoireSigning\chessrep-release.p12" -alias chessrep
    ```
 
    Copy the line starting with `SHA1:` (also add the `SHA-256:` line under
