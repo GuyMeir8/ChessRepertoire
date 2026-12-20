@@ -36,6 +36,8 @@ export interface TrainingSession {
   stats: SessionStats
   /** The position being asked (persisted so a session resumes where it was). */
   current: { cardId: string; nodeId: string } | null
+  /** "Review all": repertoires still to review after this one, in order. */
+  nextFiles?: string[]
 }
 
 export type Rng = () => number

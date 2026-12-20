@@ -21,7 +21,7 @@ import type { Incoming } from '../platform/incoming'
 import { exportBackup, exportFolderBackup, exportFolderPgn, exportPgnFile } from '../platform/exportActions'
 import { exportVerb } from '../platform/files'
 import { loadSettings } from '../model/settings'
-import { loadActiveSession, reviewCount, clearActiveSession } from '../model/sessionStore'
+import { loadActiveSession, reviewCount, clearActiveSession, startReviewChain } from '../model/sessionStore'
 import type { TrainingMode, TrainingSession } from '../model/training'
 import {
   createFile,
@@ -145,6 +145,28 @@ export default function FileList({ onOpen, onTrain, onSettings, incoming, onInco
     return { count: inside.length, due: inside.reduce((n, f) => n + (due[f.fileId] ?? 0), 0) }
   }
 
+  /** "Review all": every repertoire here (folders inside included) with something due. */
+  const reviewIds = (files ?? [])
+    .filter((f) => {
+      if (!due[f.fileId]) return false
+      if (!here) return true
+      const ff = fileFolder(f)
+      return ff !== null && folderAndDescendants(folders, here).includes(ff)
+    })
+    .map((f) => f.fileId)
+  const reviewTotal = reviewIds.reduce((n, id) => n + due[id], 0)
+
+  async function reviewAll() {
+    setMessage('')
+    const { newPerDay } = await loadSettings()
+    const result = await startReviewChain(reviewIds, newPerDay)
+    if (result.ok) onTrain()
+    else {
+      setMessage(result.reason)
+      reload()
+    }
+  }
+
   return (
     <main className="file-list-screen">
       <header className="screen-header">
@@ -205,6 +227,18 @@ export default function FileList({ onOpen, onTrain, onSettings, incoming, onInco
               Resume
             </button>
           </span>
+        </div>
+      )}
+
+      {reviewTotal > 0 && (
+        <div className="resume-banner">
+          <span>
+            {reviewTotal} to review in {reviewIds.length} {reviewIds.length === 1 ? 'repertoire' : 'repertoires'}
+            {here ? ' in this folder' : ''}
+          </span>
+          <button className="primary" onClick={reviewAll} title="Review every repertoire with positions due, one after another">
+            Review all
+          </button>
         </div>
       )}
 

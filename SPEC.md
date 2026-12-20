@@ -82,6 +82,7 @@ Devices stay in step through optional cloud sync (§7.4, added 2026-12-19). With
 
 ### 5.2 Scope
 - Whole file, or everything below a chosen position node.
+- **Review all** (added 2026-12-20): a bar on the repertoire list ("N to review in M repertoires") reviews every repertoire with something due, one after another; inside a folder it covers that folder and the folders in it. Each repertoire ends with its own summary and a "Next repertoire" button ("Stop here" ends the run).
 
 ### 5.3 Flow
 - Opponent moves are auto-played; the user answers only on their own turn.

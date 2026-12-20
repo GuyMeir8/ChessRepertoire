@@ -3,7 +3,7 @@ import Board, { type PlayedMove } from './Board'
 import { getFile, type RepertoireFile } from '../model/db'
 import { checkAnswer, checkQuestion, deriveCards, questionAnswerText, sideToMove, type Card, type MoveCard, type QuestionCard } from '../model/cards'
 import { loadSettings, type AppSettings } from '../model/settings'
-import { clearActiveSession, loadActiveSession, saveActiveSession, startTraining } from '../model/sessionStore'
+import { clearActiveSession, loadActiveSession, saveActiveSession, startReviewChain, startTraining } from '../model/sessionStore'
 import { dueSoon, gradeCard } from '../model/srs'
 import { chooseNext, recordAnswer, startCard, type NextCard, type TrainingSession } from '../model/training'
 import { pathTo, type MoveNode, type MoveTree } from '../model/tree'
@@ -335,6 +335,14 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     else setRestartError(result.reason)
   }
 
+  /** "Review all": go on to the next repertoire with something due. */
+  async function reviewNext() {
+    if (!session?.nextFiles || !settings) return
+    const result = await startReviewChain(session.nextFiles, settings.newPerDay)
+    if (result.ok) onRestart()
+    else setRestartError('Nothing else is due. All done!')
+  }
+
   async function stopAndOpen() {
     const s = sessionRef.current
     runId.current++
@@ -431,9 +439,18 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
               Drill again
             </button>
           )}
-          <button className="primary" onClick={onExit}>
-            Done
-          </button>
+          {session.nextFiles?.length ? (
+            <>
+              <button onClick={onExit}>Stop here</button>
+              <button className="primary" onClick={reviewNext} title="Review all: go on to the next repertoire">
+                Next repertoire ({session.nextFiles.length} left)
+              </button>
+            </>
+          ) : (
+            <button className="primary" onClick={onExit}>
+              Done
+            </button>
+          )}
         </div>
       </main>
     )

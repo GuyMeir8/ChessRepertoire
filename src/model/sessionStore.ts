@@ -31,6 +31,7 @@ export async function startTraining(
   mode: TrainingMode,
   scopeNodeId: string | null,
   newPerDay: number,
+  nextFiles: string[] = [],
 ): Promise<StartResult> {
   const file = await getFile(fileId)
   if (!file) return { ok: false, reason: 'This repertoire no longer exists.' }
@@ -46,8 +47,21 @@ export async function startTraining(
     queue = cards.map((c) => c.cardId)
   }
   const session = createSession(fileId, mode, scopeNodeId, queue)
+  if (nextFiles.length) session.nextFiles = nextFiles
   await saveActiveSession(session)
   return { ok: true, session }
+}
+
+/**
+ * "Review all": Review the first of these repertoires that has something due;
+ * the rest follow one after another (TrainingSession.nextFiles).
+ */
+export async function startReviewChain(fileIds: string[], newPerDay: number): Promise<StartResult> {
+  for (let i = 0; i < fileIds.length; i++) {
+    const result = await startTraining(fileIds[i], 'review', null, newPerDay, fileIds.slice(i + 1))
+    if (result.ok) return result
+  }
+  return { ok: false, reason: 'Nothing is due for review right now.' }
 }
 
 /** How many positions Review would ask now in a file (due + new within today's limit). */
