@@ -11,7 +11,7 @@ Owner: Guy (chess.com ~2000 rapid / ~2100 blitz). Single user. Optional cloud sy
 |---|---|---|
 | App type | Web app (TypeScript + React, built with Vite) | One codebase for desktop and Android |
 | Desktop | Runs in the browser; installable as a PWA, hosted on GitHub Pages (https://guymeir8.github.io/ChessRepertoire/) and cached for offline use. Every push to main republishes it. A new version found when the app opens is switched to at once (one automatic reload) | No separate desktop build |
-| Android | Same web app wrapped with **Capacitor** → APK | Native notifications, file access, Share sheet |
+| Android | Same web app wrapped with **Capacitor** → APK. Updates itself (added 2026-12-20): every push also publishes the app's web code on the website (`app-update/latest.json` + zip); the app checks at start and on coming back, downloads in the background, and switches at the next start or on coming back after 5+ min away (`@capawesome/capacitor-live-update`, self-hosted, no Capawesome Cloud). A version that fails to start is rolled back. Changes to the Android shell itself (plugins, permissions; `NATIVE_VERSION` in `src/platform/liveUpdate.ts`) still need a new APK. Settings shows the version | Native notifications, file access, Share sheet |
 | Board UI | **chessground** (Lichess's board; npm package `@lichess-org/chessground` — the old `chessground` name is deprecated) | Best-in-class; arrows & square highlights built in |
 | Chess rules | **chess.js** | Legal moves, FEN, SAN, PGN parsing |
 | Engine | **Stockfish (WebAssembly build)** in a Web Worker | Works offline on desktop and in Android WebView |

@@ -5,6 +5,7 @@ import SettingsScreen from './components/SettingsScreen'
 import TrainingScreen from './components/TrainingScreen'
 import { requestPersistentStorage } from './model/db'
 import { startSyncIfSignedIn } from './sync/status'
+import { startLiveUpdate } from './platform/liveUpdate'
 import { startReminderUpkeep } from './platform/notifications'
 import { listenForIncoming, type Incoming } from './platform/incoming'
 import Dialog from './components/Dialog'
@@ -43,6 +44,7 @@ function App() {
     requestPersistentStorage()
     startSyncIfSignedIn()
     startReminderUpkeep()
+    startLiveUpdate()
     listenForIncoming(
       (item) => {
         setIncoming(item)

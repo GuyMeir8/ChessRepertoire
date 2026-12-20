@@ -12,6 +12,11 @@ const webBuild = process.env.WEB_BUILD === '1'
 // https://vite.dev/config/
 export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
+  define: {
+    // Which build this is, for the Android app's self-update
+    // (src/platform/liveUpdate.ts). The website workflow sets APP_BUILD_ID.
+    __BUILD_ID__: JSON.stringify(process.env.APP_BUILD_ID ?? `local-${Date.now()}`),
+  },
   plugins: [
     react(),
     // qrcode: prints a QR code of the network address so the phone can scan it.

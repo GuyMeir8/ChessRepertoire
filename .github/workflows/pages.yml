@@ -27,10 +27,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Set the build id
+        run: echo "APP_BUILD_ID=${{ github.run_number }}-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      # The Android app's code, packed for its self-update
+      # (src/platform/liveUpdate.ts), kept aside while the website is built.
+      - run: npm run build
+      - run: node scripts/make-app-bundle.mjs "$APP_BUILD_ID" app-out
       - run: npm run build
         env:
           WEB_BUILD: '1'
           BASE_PATH: /${{ github.event.repository.name }}/
+      - run: cp -r app-out/app-update dist/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

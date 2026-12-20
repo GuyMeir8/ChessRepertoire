@@ -5,6 +5,7 @@ import type { TrainingOrder } from '../model/training'
 import { exportBackup } from '../platform/exportActions'
 import { exportVerb, isNativeApp } from '../platform/files'
 import SyncSection from './SyncSection'
+import { BUILD_ID } from '../platform/liveUpdate'
 import { askNotificationPermission, rescheduleReminders } from '../platform/notifications'
 
 interface Props {
@@ -265,6 +266,11 @@ export default function SettingsScreen({ onBack }: Props) {
         </button>
         {backupMessage && <p className="notice">{backupMessage}</p>}
       </section>
+
+      <p className="hint small">
+        Version {BUILD_ID}
+        {isNativeApp && ' · updates itself from the website'}
+      </p>
     </main>
   )
 }
