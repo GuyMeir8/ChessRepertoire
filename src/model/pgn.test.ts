@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { exportPgn, importPgn } from './pgn'
-import { setAlsoAcceptable, setComment, setQuestions, setShapes, type MoveTree, type Question } from './tree'
+import { setAlsoAcceptable, setComment, setRetired, setQuestions, setShapes, type MoveTree, type Question } from './tree'
 import { nodeAt, treeFrom } from '../test/treeHelpers'
 
 /** All lines of a tree as SAN strings, main line first. */
@@ -112,6 +112,19 @@ describe('importPgn', () => {
   it('accepts castling written with zeros and move numbers glued to moves', () => {
     const r = importPgn('1.e4 e5 2.Nf3 Nc6 3.Bc4 Bc5 4.0-0 *')
     expect(lines(r.tree)).toEqual(['e4 e5 Nf3 Nc6 Bc4 Bc5 O-O'])
+  })
+})
+
+describe('retired lines in PGN', () => {
+  it('survive export and import', () => {
+    let tree = treeFrom(['e4', 'e5', 'Nf3', 'Nc6'], ['e4', 'e5', 'Nc3'])
+    tree = setRetired(tree, nodeAt(tree, ['e4', 'e5', 'Nf3']), true)
+    const pgn = exportPgn({ name: 'Rep', color: 'white', tree })
+    expect(pgn).toContain('[%retired]')
+    const t = importPgn(pgn).tree
+    expect(t.nodes[nodeAt(t, ['e4', 'e5', 'Nf3'])].retired).toBe(true)
+    expect(t.nodes[nodeAt(t, ['e4', 'e5', 'Nf3', 'Nc6'])].retired).toBeUndefined()
+    expect(t.nodes[nodeAt(t, ['e4', 'e5', 'Nc3'])].retired).toBeUndefined()
   })
 })
 

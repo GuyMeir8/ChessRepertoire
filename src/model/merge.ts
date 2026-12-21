@@ -45,13 +45,14 @@ function sameContent(a: MoveNode, b: MoveNode): boolean {
     (a.comment ?? '') === (b.comment ?? '') &&
     (a.shapes ?? []).join() === (b.shapes ?? []).join() &&
     !!a.alsoAcceptable === !!b.alsoAcceptable &&
+    !!a.retired === !!b.retired &&
     JSON.stringify(a.questions ?? []) === JSON.stringify(b.questions ?? [])
   )
 }
 
 /** Content that `sameContent` compares, as text (for tie-breaking). */
 function contentKey(n: MoveNode): string {
-  return JSON.stringify([n.comment ?? '', n.shapes ?? [], !!n.alsoAcceptable, n.questions ?? []])
+  return JSON.stringify([n.comment ?? '', n.shapes ?? [], !!n.alsoAcceptable, n.questions ?? [], !!n.retired])
 }
 
 /**

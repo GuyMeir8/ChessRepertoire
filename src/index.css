@@ -173,6 +173,16 @@ button:hover {
   color: white;
 }
 
+/* A retired line: kept, but not trained. */
+.move.retired {
+  text-decoration: line-through;
+  color: #8a8f98;
+}
+
+.move.retired.current {
+  color: white;
+}
+
 /* Buttons */
 button.primary {
   background: var(--accent);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkAnswer, checkQuestion, deriveCards as deriveAll, moveCards, type QuestionCard } from './cards'
-import { setAlsoAcceptable, setQuestions, type Question } from './tree'
+import { retiredFrom, setAlsoAcceptable, setQuestions, setRetired, type Question } from './tree'
 import { addLine, nodeAt, treeFrom } from '../test/treeHelpers'
 
 const deriveCards = (...args: Parameters<typeof deriveAll>) => moveCards(deriveAll(...args))
@@ -83,5 +83,35 @@ describe('question cards', () => {
     expect(checkQuestion(choice, [0, 1, 2])).toBe(false)
     expect(checkQuestion(squares, ['g5', 'e3'])).toBe(true)
     expect(checkQuestion(squares, ['e3'])).toBe(false)
+  })
+})
+
+describe('retired lines', () => {
+  it('are not trained, and the next move still trained becomes the main one', () => {
+    // White: 1.e4 e5 2.Nf3 Nc6 3.Bb5 (retired from 2.Nf3), new choice 2.Nc3.
+    let tree = treeFrom(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], ['e4', 'e5', 'Nc3', 'Nf6', 'f4'])
+    tree = setRetired(tree, nodeAt(tree, ['e4', 'e5', 'Nf3']), true)
+    const cards = deriveCards('f1', tree, 'white')
+    // Start, after 1...e5 (now Nc3), after 2...Nf6. Not after 2...Nc6.
+    expect(cards).toHaveLength(3)
+    expect(cards.find((c) => c.ply === 2)!.mainMoves).toEqual(['b1c3'])
+    expect(cards.find((c) => c.ply === 2)!.acceptedMoves).toEqual(['b1c3'])
+    expect(retiredFrom(tree, nodeAt(tree, ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5']))).toBe(nodeAt(tree, ['e4', 'e5', 'Nf3']))
+  })
+
+  it('come back when brought back', () => {
+    let tree = treeFrom(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], ['e4', 'e5', 'Nc3'])
+    const nf3 = nodeAt(tree, ['e4', 'e5', 'Nf3'])
+    tree = setRetired(setRetired(tree, nf3, true), nf3, false)
+    expect(deriveCards('f1', tree, 'white')).toHaveLength(3)
+    expect(tree.nodes[nf3].retired).toBeUndefined()
+  })
+
+  it('keep questions in them from being asked', () => {
+    let tree = treeFrom(['e4', 'e5', 'Nf3'])
+    const q: Question = { id: 'q1', kind: 'squares', prompt: 'Weak square?', squares: ['d5'] }
+    tree = setQuestions(tree, nodeAt(tree, ['e4', 'e5', 'Nf3']), [q])
+    tree = setRetired(tree, nodeAt(tree, ['e4', 'e5']), true)
+    expect(deriveAll('f1', tree, 'white').filter((c) => c.kind === 'question')).toHaveLength(0)
   })
 })

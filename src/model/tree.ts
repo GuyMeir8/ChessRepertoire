@@ -50,6 +50,11 @@ export interface MoveNode {
    * repertoire choice.
    */
   alsoAcceptable?: boolean
+  /**
+   * A retired line: this move and everything after it stay in the repertoire
+   * (and on screen, dimmed) but are not trained (SPEC §4).
+   */
+  retired?: boolean
   /** Text comment on this move (or on the start position, for the root). */
   comment?: string
   /** Arrows and circled squares, e.g. "Ge2e4", "Rd4" (see shapes.ts). */
@@ -253,6 +258,30 @@ export function setAlsoAcceptable(tree: MoveTree, nodeId: string, value: boolean
   const { alsoAcceptable: _, ...rest } = tree.nodes[nodeId]
   const node: MoveNode = value ? { ...rest, alsoAcceptable: true } : rest
   return { ...tree, nodes: { ...tree.nodes, [nodeId]: { ...node, modifiedAt: Date.now() } } }
+}
+
+/** Retire (or bring back) the line starting at this move. */
+export function setRetired(tree: MoveTree, nodeId: string, value: boolean): MoveTree {
+  const { retired: _, ...rest } = tree.nodes[nodeId]
+  const node: MoveNode = value ? { ...rest, retired: true } : rest
+  return { ...tree, nodes: { ...tree.nodes, [nodeId]: { ...node, modifiedAt: Date.now() } } }
+}
+
+/** The move that retired the line `nodeId` is in (itself or an earlier move), or null. */
+export function retiredFrom(tree: MoveTree, nodeId: string): string | null {
+  for (let id: string | null = nodeId; id; id = tree.nodes[id]?.parentId ?? null) {
+    if (tree.nodes[id]?.retired) return id
+  }
+  return null
+}
+
+/** Every move in a retired line. */
+export function retiredIds(tree: MoveTree): Set<string> {
+  const out = new Set<string>()
+  for (const node of Object.values(tree.nodes)) {
+    if (node.retired) for (const id of subtreeIds(tree, node.id)) out.add(id)
+  }
+  return out
 }
 
 /** How many moves on the path from the root to `nodeId` are not saved yet. */

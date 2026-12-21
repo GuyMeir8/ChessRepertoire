@@ -7,7 +7,7 @@
 // A question card is one custom question attached to a move (SPEC §6).
 
 import type { RepColor } from './db'
-import { positionKey, subtreeIds, type MoveNode, type MoveTree, type Question } from './tree'
+import { positionKey, retiredIds, subtreeIds, type MoveNode, type MoveTree, type Question } from './tree'
 
 export interface MoveCard {
   kind: 'move'
@@ -57,23 +57,25 @@ export function cardIdFor(fileId: string, fen: string): string {
 
 /**
  * All cards in a (saved) tree: move cards, then question cards. Explored
- * nodes are ignored. With `scopeNodeId`, only positions at or below that node.
+ * moves and retired lines are ignored (the first move still trained at a
+ * position counts as the main one). With `scopeNodeId`, only positions at or below that node.
  */
 export function deriveCards(fileId: string, tree: MoveTree, color: RepColor, scopeNodeId?: string | null): Card[] {
   const inScope = scopeNodeId ? new Set(subtreeIds(tree, scopeNodeId)) : null
   const byKey = new Map<string, MoveCard>()
+  const retired = retiredIds(tree)
 
   const questions: QuestionCard[] = []
 
   const nodes = Object.values(tree.nodes).sort((a, b) => a.ply - b.ply)
   for (const node of nodes) {
-    if (node.explored) continue
+    if (node.explored || retired.has(node.id)) continue
     if (inScope && !inScope.has(node.id)) continue
     for (const q of node.questions ?? []) {
       questions.push({ kind: 'question', cardId: questionCardId(fileId, q.id), question: q, nodeIds: [node.id], ply: node.ply })
     }
     if (!isRepertoireTurn(node.fen, color)) continue
-    const children = node.children.map((id) => tree.nodes[id]).filter((c): c is MoveNode => !!c && !c.explored)
+    const children = node.children.map((id) => tree.nodes[id]).filter((c): c is MoveNode => !!c && !c.explored && !retired.has(c.id))
     if (children.length === 0) continue
 
     const key = positionKey(node.fen)

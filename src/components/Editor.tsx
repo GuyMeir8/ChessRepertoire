@@ -25,6 +25,8 @@ import {
   pathTo,
   savedPart,
   setAlsoAcceptable,
+  setRetired,
+  retiredFrom,
   setComment,
   setQuestions,
   setShapes,
@@ -244,6 +246,12 @@ function EditorLoaded({
     setQuestionEdit(null)
   }
 
+  /** Retire the line from this move, or bring back the retired line it is in. */
+  function doToggleRetired() {
+    const from = retiredFrom(tree, currentId)
+    setTree(from ? setRetired(tree, from, false) : setRetired(tree, currentId, true))
+  }
+
   function doToggleAlt() {
     setTree(setAlsoAcceptable(tree, currentId, !current.alsoAcceptable))
   }
@@ -427,6 +435,18 @@ function EditorLoaded({
             {canAnnotate && (
               <button onClick={() => (setQuestionEdit({}), setMoveMenu(false))}>
                 Add question <span className="menu-help">Asked in training when this position comes up</span>
+              </button>
+            )}
+            {!current.explored && current.parentId && (
+              <button onClick={() => (doToggleRetired(), setMoveMenu(false))}>
+                {retiredFrom(tree, currentId) ? 'Train this line again' : 'Retire this line'}
+                <span className="menu-help">
+                  {retiredFrom(tree, currentId)
+                    ? retiredFrom(tree, currentId) === currentId
+                      ? 'Bring this line back into training'
+                      : `Bring back the whole retired line, from ${moveTitle(tree.nodes[retiredFrom(tree, currentId)!])}`
+                    : 'Keep it in the repertoire, shown crossed out, but stop training it'}
+                </span>
               </button>
             )}
             {!current.explored && (

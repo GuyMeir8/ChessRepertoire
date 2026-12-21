@@ -1,9 +1,10 @@
 // PGN import and export (SPEC §7.1).
 // Drawings use the standard [%cal ...] (arrows) and [%csl ...] (squares)
 // comment commands that Lichess and ChessBase read. "Also acceptable" moves
-// are marked with our own [%alt] command, and custom questions with
+// are marked with our own [%alt] command, retired lines with [%retired],
+// and custom questions with
 // [%q <question as URL-encoded JSON>] (no "}" or "]" inside); other apps
-// ignore both.
+// ignore these.
 
 import { Chess } from 'chess.js'
 import {
@@ -12,6 +13,7 @@ import {
   positionKey,
   savedPart,
   setAlsoAcceptable,
+  setRetired,
   setComment,
   setQuestions,
   setShapes,
@@ -50,6 +52,7 @@ function commentFor(node: MoveNode): string {
   if (arrows.length) parts.push(`[%cal ${arrows.join(',')}]`)
   if (squares.length) parts.push(`[%csl ${squares.join(',')}]`)
   if (node.alsoAcceptable) parts.push('[%alt]')
+  if (node.retired) parts.push('[%retired]')
   for (const q of node.questions ?? []) parts.push(`[%q ${encodeURIComponent(JSON.stringify(q))}]`)
   return parts.length ? `{${parts.join(' ')}}` : ''
 }
@@ -195,6 +198,7 @@ interface ParsedComment {
   text: string
   shapes: string[]
   alt: boolean
+  retired: boolean
   questions: Question[]
 }
 
@@ -222,12 +226,15 @@ function parseComment(raw: string): ParsedComment {
   const shapes: string[] = []
   const questions: Question[] = []
   let alt = false
+  let retired = false
   const text = raw
     .replace(/\[%(\w+)([^\]]*)\]/g, (_, cmd: string, args: string) => {
       if (cmd === 'cal' || cmd === 'csl') {
         for (const s of args.split(',').map((x) => x.trim())) if (parseShape(s)) shapes.push(s)
       } else if (cmd === 'alt') {
         alt = true
+      } else if (cmd === 'retired') {
+        retired = true
       } else if (cmd === 'q') {
         try {
           const q = parseQuestion(JSON.parse(decodeURIComponent(args.trim())))
@@ -241,7 +248,7 @@ function parseComment(raw: string): ParsedComment {
     .replace(/[ \t]+/g, ' ')
     .replace(/ *\n */g, '\n')
     .trim()
-  return { text, shapes, alt, questions }
+  return { text, shapes, alt, retired, questions }
 }
 
 export interface PgnImport {
@@ -317,6 +324,7 @@ export function importPgn(text: string): PgnImport {
       tree = setShapes(tree, nodeId, merged)
     }
     if (c.alt && node.parentId) tree = setAlsoAcceptable(tree, nodeId, true)
+    if (c.retired && node.parentId) tree = setRetired(tree, nodeId, true)
     if (c.questions.length) {
       const existing = tree.nodes[nodeId].questions ?? []
       const added = c.questions.filter((q) => !existing.some((e) => e.id === q.id))
@@ -371,7 +379,7 @@ export function importPgn(text: string): PgnImport {
       } else if (tok.t === 'comment') {
         if (broken) continue
         const c = parseComment(tok.text)
-        if (!c.text && !c.shapes.length && !c.alt && !c.questions.length) continue
+        if (!c.text && !c.shapes.length && !c.alt && !c.retired && !c.questions.length) continue
         // Before the first move of a game: about the start position.
         // Before the first move of a variation: about that variation's first move.
         if (!started && stack.length === 0) addComment(tree.rootId, c)

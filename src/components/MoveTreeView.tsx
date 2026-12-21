@@ -1,5 +1,5 @@
-import { Fragment, useRef, type PointerEvent, type ReactNode } from 'react'
-import type { MoveNode, MoveTree } from '../model/tree'
+import { Fragment, useMemo, useRef, type PointerEvent, type ReactNode } from 'react'
+import { retiredIds, type MoveNode, type MoveTree } from '../model/tree'
 
 interface Props {
   tree: MoveTree
@@ -29,6 +29,7 @@ function spaced(items: ReactNode[]): ReactNode[] {
  * alternatives get a ✓.
  */
 export default function MoveTreeView({ tree, currentId, onSelect, onMenu }: Props) {
+  const retired = useMemo(() => retiredIds(tree), [tree])
   // Tap-and-hold: a timer started on press, cancelled by release or by
   // moving the finger (scrolling).
   const hold = useRef<{ timer: number; x: number; y: number; fired: boolean } | null>(null)
@@ -80,6 +81,7 @@ export default function MoveTreeView({ tree, currentId, onSelect, onMenu }: Prop
     const classes = ['move']
     if (node.id === currentId) classes.push('current')
     if (node.explored) classes.push('explored')
+    if (retired.has(node.id)) classes.push('retired')
     if (!isMain && node.alsoAcceptable) classes.push('alt')
     return (
       <span key={node.id} className={classes.join(' ')} {...pressProps(node.id)}>
