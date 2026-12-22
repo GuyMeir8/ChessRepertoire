@@ -1,7 +1,7 @@
 # Builds the Android app (signed release APK) from the current code.
 # Needs the signing key in %USERPROFILE%\SigningCodes\ChessRepertoireSigning (see android\app\build.gradle).
-# Run from anywhere:  powershell -ExecutionPolicy Bypass -File C:\ChessRepertoire\scripts\build-apk.ps1
-# Result: C:\ChessRepertoire\apk\ChessRepertoire.apk  (send this file to the phone)
+# Run from the project folder:  powershell -ExecutionPolicy Bypass -File scripts\build-apk.ps1
+# Result: apk\ChessRepertoire.apk in the project folder  (send this file to the phone)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
