@@ -90,7 +90,7 @@ Devices stay in step through optional cloud sync (§7.4, added 2026-12-19). With
 - Order after an answer (setting):
   - **Follow line**: continue down the same variation.
   - **Random**: jump to a randomly chosen card (in Review too: the due list is not taken in order). Not straight back to the card just answered when others are left.
-  - **Mixed**: follow the line with some probability, otherwise jump to a random card.
+  - **Mixed**: whole paths in a random order. A path is played to its end (at each branch a random way on; positions not in the session are played through), then another path is picked at random. Moves shared by several paths are asked once: a later path starts at its first card still to be asked. A missed card comes back when a path through it is next picked, not straight away unless it is the only one left. (Changed 2026-12-22: Mixed used to continue the line 60% of the time and otherwise jump to a random card.)
   - Follow line, when it has to jump (end of a line), takes the next card in order: Review's due list (earliest in the line first), Drill's shuffled list.
 - Wrong answer: show the correct move as an arrow (main move green, other accepted moves blue), allow retry; card graded as failed. An "also acceptable" move counts as correct, with a note naming the main move.
 - After an answer with a comment, or an accepted alternative, the session pauses on a Continue button; otherwise it moves on automatically.
@@ -114,7 +114,9 @@ Devices stay in step through optional cloud sync (§7.4, added 2026-12-19). With
   - **Square click**: prompt (e.g. "Where does the dark-squared bishop belong?"); answer = one or more correct squares tapped on the board (picked on a small board in the question editor).
 - Each question is its own card with its own FSRS schedule (counts toward New positions per day like any new card).
 - In training, a question is asked when the line reaches its move, before the move card at that position (Follow line order); otherwise it comes up like any other card.
-  - One correct answer: tapping an option / square answers at once. Several: pick them, then Check. All and only the correct ones must be picked.
+  - Multiple choice: tapping an option selects or deselects it; nothing is checked until Submit. This is the same with one or several correct answers, and the number of correct answers is not shown, so nothing is given away. (Changed 2026-12-22: a question with one correct answer used to be answered by the first tap.)
+  - Square click: one correct square is answered by the tap; several: pick them, then Submit.
+  - All and only the correct ones must be picked.
   - Wrong: the correct answer is shown (options green/red, squares circled) and the session waits for Continue; no retry. Graded like a move card.
 - PGN: stored as `[%q <URL-encoded JSON>]` in the move's comment (§7.1).
 

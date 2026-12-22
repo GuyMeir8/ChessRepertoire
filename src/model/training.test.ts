@@ -25,12 +25,10 @@ describe('chooseNext', () => {
     expect(next.followed).toBe(false)
   })
 
-  it('in random and mixed order jumps to any queued card, not just the first (Review too)', () => {
+  it('in random order jumps to any queued card, not just the first (Review too)', () => {
     const s = createSession('f', 'review', null, ids)
-    for (const order of ['random', 'mixed'] as const) {
-      expect(chooseNext(s, { tree, cards: cardMap, order, rng: seq(0.99) })!.cardId).toBe(ids[ids.length - 1])
-      expect(chooseNext(s, { tree, cards: cardMap, order, rng: seq(0) })!.cardId).toBe(ids[0])
-    }
+    expect(chooseNext(s, { tree, cards: cardMap, order: 'random', rng: seq(0.99) })!.cardId).toBe(ids[ids.length - 1])
+    expect(chooseNext(s, { tree, cards: cardMap, order: 'random', rng: seq(0) })!.cardId).toBe(ids[0])
   })
 
   it('in random order does not jump straight back to the card just answered', () => {
@@ -61,16 +59,86 @@ describe('chooseNext', () => {
     expect(next.followed).toBe(false)
   })
 
-  it('in mixed order follows only some of the time', () => {
-    const s = createSession('f', 'review', null, [cardAt(['e4', 'c5']), cardAt(['e4', 'e5', 'Nf3', 'Nc6'])])
-    const after = nodeAt(tree, ['e4', 'e5', 'Nf3'])
-    expect(chooseNext(s, { tree, cards: cardMap, order: 'mixed', rng: seq(0.1) }, after)!.followed).toBe(true)
-    expect(chooseNext(s, { tree, cards: cardMap, order: 'mixed', rng: seq(0.9) }, after)!.followed).toBe(false)
-  })
-
   it('returns null when nothing is left', () => {
     const s = createSession('f', 'review', null, [])
     expect(chooseNext(s, { tree, cards: cardMap, order: 'random' })).toBeNull()
+  })
+})
+
+describe('chooseNext in mixed order', () => {
+  // Two branches, each splitting in two again: four paths, A to D.
+  const start = ['e4', 'e5', 'Nf3']
+  const paths: Record<string, string[]> = {
+    A: [...start, 'Nc6', 'Bb5', 'a6', 'Ba4', 'Nf6', 'O-O'],
+    B: [...start, 'Nc6', 'Bb5', 'Nf6', 'O-O', 'Nxe4', 'd4'],
+    C: [...start, 'd6', 'd4', 'exd4', 'Nxd4', 'Nf6', 'Nc3'],
+    D: [...start, 'd6', 'd4', 'Nd7', 'Bc4', 'c6', 'O-O'],
+  }
+  const t = treeFrom(...Object.values(paths))
+  const all = deriveCards('f', t, 'white')
+  const map = new Map<string, Card>(all.map((c) => [c.cardId, c]))
+  /** Which path each last question belongs to. */
+  const endOf = new Map(Object.entries(paths).map(([name, sans]) => [nodeAt(t, sans.slice(0, -1)), name]))
+
+  /** Play a whole session, answering with the main move; `miss` is failed the first time. */
+  function play(mode: 'review' | 'drill', queue: string[], rng: () => number, miss?: string) {
+    let s = createSession('f', mode, null, queue, rng)
+    const asked: { cardId: string; nodeId: string; followed: boolean }[] = []
+    let after: string | undefined
+    while (!isFinished(s)) {
+      const next = chooseNext(s, { tree: t, cards: map, order: 'mixed', rng }, after)!
+      const correct = next.cardId !== miss || asked.some((a) => a.cardId === miss)
+      asked.push(next)
+      s = recordAnswer(startCard(s, next), next.cardId, correct)
+      after = t.nodes[next.nodeId].children[0]
+      if (asked.length > 100) throw new Error('session does not end')
+    }
+    return asked
+  }
+
+  /** Repeatable random numbers. */
+  function seeded(seed: number) {
+    let x = seed
+    return () => (x = (x * 16807) % 2147483647) / 2147483647
+  }
+
+  it('plays whole paths, asks shared moves once, and varies the order', () => {
+    const orders = new Set<string>()
+    for (let seed = 1; seed <= 300; seed++) {
+      const asked = play(seed % 2 ? 'review' : 'drill', all.map((c) => c.cardId), seeded(seed * 7919))
+      expect(asked.map((a) => a.cardId).sort()).toEqual(all.map((c) => c.cardId).sort())
+      expect(asked[0].nodeId).toBe(t.rootId)
+      // A new path starts only after the previous one was played to its end.
+      asked.forEach((a, i) => {
+        if (i > 0) expect(a.followed).toBe(!endOf.has(asked[i - 1].nodeId))
+      })
+      orders.add(asked.flatMap((a) => endOf.get(a.nodeId) ?? []).join(''))
+    }
+    expect(orders.size).toBe(24) // every order of A, B, C and D
+  })
+
+  it('goes on to a due position further down the path, past ones not due', () => {
+    const last = all.find((c) => c.nodeIds.includes(nodeAt(t, paths.A.slice(0, -1))))!.cardId
+    const other = all.find((c) => c.nodeIds.includes(nodeAt(t, paths.C.slice(0, -1))))!.cardId
+    const s = createSession('f', 'review', null, [other, last])
+    const next = chooseNext(s, { tree: t, cards: map, order: 'mixed' }, nodeAt(t, [...start, 'Nc6', 'Bb5']))
+    expect(next).toEqual({ cardId: last, nodeId: nodeAt(t, paths.A.slice(0, -1)), followed: true })
+  })
+
+  it('brings a missed card back once, not straight away', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const miss = all[seed % all.length].cardId
+      const asked = play('drill', all.map((c) => c.cardId), seeded(seed * 7919), miss).map((a) => a.cardId)
+      expect(asked.length).toBe(all.length + 1)
+      const first = asked.indexOf(miss)
+      if (first < asked.length - 2) expect(asked[first + 1]).not.toBe(miss)
+    }
+  })
+
+  it('asks the card just missed again when it is the only one left', () => {
+    const { cardId, nodeIds } = all[0]
+    const s = startCard(createSession('f', 'drill', null, [cardId]), { cardId, nodeId: nodeIds[0], followed: false })
+    expect(chooseNext(s, { tree: t, cards: map, order: 'mixed' }, t.nodes[nodeIds[0]].children[0])!.cardId).toBe(cardId)
   })
 })
 

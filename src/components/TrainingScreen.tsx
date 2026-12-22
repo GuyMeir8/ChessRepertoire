@@ -315,12 +315,15 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     }
   }
 
-  /** A tap on an option or square: answers at once when one answer is expected. */
+  /**
+   * A tap on an option or square. Options are only selected, also when one
+   * answer is right: answering at once would give away how many there are.
+   * A question with one correct square is answered at once.
+   */
   function pick(card: QuestionCard, value: number | string) {
     if (phase !== 'await') return
     const q = card.question
-    const expected = q.kind === 'choice' ? q.correct.length : q.squares.length
-    if (expected === 1) {
+    if (q.kind === 'squares' && q.squares.length === 1) {
       answerQuestion(card, [value])
       return
     }
@@ -558,7 +561,6 @@ function QuestionPrompt({
   onCheck: () => void
 }) {
   const q = card.question
-  const expected = q.kind === 'choice' ? q.correct.length : q.squares.length
   // Answers in a new random order each time the question is shown, so their
   // position is not memorised instead of the answer. (Indices stay the stored ones.)
   const [order] = useState(() => shuffled(q.kind === 'choice' ? q.options.map((_, i) => i) : []))
@@ -587,13 +589,14 @@ function QuestionPrompt({
           })}
         </div>
       ) : (
-        answering && <span className="hint small">Tap {expected === 1 ? 'the square' : `${expected} squares`} on the board.</span>
+        answering && <span className="hint small">Tap {q.squares.length === 1 ? 'the square' : `${q.squares.length} squares`} on the board.</span>
       )}
-      {answering && expected > 1 && (
+      {answering && (q.kind === 'choice' || q.squares.length > 1) && (
         <>
-          {q.kind === 'choice' && <span className="hint small">Choose {expected} answers.</span>}
+          {/* The same words whatever the number of right answers, so it is not given away. */}
+          {q.kind === 'choice' && <span className="hint small">Select every correct answer (one or more), then Submit.</span>}
           <button className="primary" disabled={picked.length === 0} onClick={onCheck}>
-            Check
+            Submit
           </button>
         </>
       )}

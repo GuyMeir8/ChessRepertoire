@@ -2,14 +2,11 @@
 // the queue. Pure functions, no storage or UI, so it can be tested.
 
 import { newId } from './id'
-import { positionKey, subtreeIds, type MoveNode, type MoveTree } from './tree'
+import { pathTo, positionKey, subtreeIds, type MoveNode, type MoveTree } from './tree'
 import { questionCardId, type Card } from './cards'
 
 export type TrainingMode = 'review' | 'drill'
 export type TrainingOrder = 'follow' | 'random' | 'mixed'
-
-/** Chance of following the line in "mixed" order. */
-export const MIXED_FOLLOW_CHANCE = 0.6
 
 export interface SessionStats {
   /** Different cards asked (a missed card coming back again is not counted twice). */
@@ -100,6 +97,39 @@ interface NextContext {
 }
 
 /**
+ * "Mixed" order: whole paths, in a random order. Picks a random path end among
+ * the queued cards and returns the first queued card on the way to it. With
+ * `fromNodeId` only paths going on from that node count, so a path is played
+ * to its end before another one starts. Answered cards have left the queue, so
+ * moves shared by several paths are not asked again.
+ */
+function chooseOnRandomPath(session: TrainingSession, ctx: NextContext, rng: Rng, fromNodeId?: string): NextCard | null {
+  // Queued cards per node: questions first, then the move card. The card just
+  // answered (back in the queue after a mistake) waits its turn.
+  const cardsAt = new Map<string, string[]>()
+  for (const id of session.queue) {
+    const card = ctx.cards.get(id)
+    if (!card || id === session.current?.cardId) continue
+    for (const nodeId of card.nodeIds) {
+      const here = cardsAt.get(nodeId) ?? []
+      cardsAt.set(nodeId, card.kind === 'question' ? [id, ...here] : [...here, id])
+    }
+  }
+
+  let paths = [...cardsAt.keys()].map((id) => pathTo(ctx.tree, id))
+  if (fromNodeId !== undefined) {
+    paths = paths.filter((p) => p.includes(fromNodeId)).map((p) => p.slice(p.indexOf(fromNodeId)))
+  }
+  // A path ends where no queued card lies further on.
+  const passedThrough = new Set(paths.flatMap((p) => p.slice(0, -1)))
+  const ends = paths.filter((p) => !passedThrough.has(p[p.length - 1]))
+  if (ends.length === 0) return null
+
+  const nodeId = pick(ends, rng).find((id) => cardsAt.has(id))!
+  return { cardId: cardsAt.get(nodeId)![0], nodeId, followed: fromNodeId !== undefined }
+}
+
+/**
  * Choose the next card. `afterNodeId` is the node the board is on after the
  * last answer (for following the line); leave it out at the start.
  */
@@ -109,10 +139,15 @@ export function chooseNext(session: TrainingSession, ctx: NextContext, afterNode
   const queued = new Set(session.queue)
   const scope = session.scopeNodeId ? new Set(subtreeIds(ctx.tree, session.scopeNodeId)) : null
 
-  const wantsFollow =
-    afterNodeId !== undefined && (ctx.order === 'follow' || (ctx.order === 'mixed' && rng() < MIXED_FOLLOW_CHANCE))
+  if (ctx.order === 'mixed') {
+    // Finish the path on the board, then start another one.
+    const next =
+      (afterNodeId !== undefined ? chooseOnRandomPath(session, ctx, rng, afterNodeId) : null) ?? chooseOnRandomPath(session, ctx, rng)
+    if (next) return next
+    // Only the card just answered is left: ask it again (below).
+  }
 
-  if (wantsFollow) {
+  if (ctx.order === 'follow' && afterNodeId !== undefined) {
     // Queued cards at a node: its questions first, then its move card. The
     // card just answered (back in the queue after a mistake) waits its turn.
     const justAsked = session.current?.cardId
@@ -135,7 +170,7 @@ export function chooseNext(session: TrainingSession, ctx: NextContext, afterNode
   }
 
   // Jump. "Follow line" takes the next card in queue order (Review: the
-  // scheduler's order, earliest in the line first). Random and Mixed pick any
+  // scheduler's order, earliest in the line first). Random picks any
   // queued card, except the one just answered when there is another.
   let cardId = session.queue[0]
   if (ctx.order !== 'follow') {

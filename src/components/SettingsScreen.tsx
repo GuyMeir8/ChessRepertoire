@@ -25,7 +25,7 @@ const REPLAY_OPTIONS: { value: number; label: string }[] = [
 const ORDER_OPTIONS: { value: TrainingOrder; label: string; help: string }[] = [
   { value: 'follow', label: 'Follow line', help: 'Continue down the same line after each answer.' },
   { value: 'random', label: 'Random', help: 'Jump to another position after each answer.' },
-  { value: 'mixed', label: 'Mixed', help: 'Usually continue the line, sometimes jump.' },
+  { value: 'mixed', label: 'Mixed', help: 'Play whole lines from start to end, in a random order. Shared moves are asked once.' },
 ]
 
 /** Settings are saved as soon as they change. */
