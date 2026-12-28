@@ -64,6 +64,25 @@ export async function startReviewChain(fileIds: string[], newPerDay: number): Pr
   return { ok: false, reason: 'Nothing is due for review right now.' }
 }
 
+/**
+ * "Redo mistakes": a new round with only the cards answered wrong in the
+ * finished one. After a Review the answers are graded again, so a position
+ * now answered right is not due again straight away.
+ */
+export async function startRedo(finished: TrainingSession): Promise<StartResult> {
+  const file = await getFile(finished.fileId)
+  if (!file) return { ok: false, reason: 'This repertoire no longer exists.' }
+  const scope = finished.scopeNodeId && file.tree.nodes[finished.scopeNodeId] ? finished.scopeNodeId : null
+  const known = new Set(deriveCards(file.fileId, file.tree, file.color, scope).map((c) => c.cardId))
+  // Positions may have been removed from the repertoire since.
+  const queue = finished.stats.failed.filter((id) => known.has(id))
+  if (queue.length === 0) return { ok: false, reason: 'These positions are no longer in the repertoire.' }
+  const session: TrainingSession = { ...createSession(file.fileId, finished.mode, scope, queue), redo: true }
+  if (finished.nextFiles?.length) session.nextFiles = finished.nextFiles
+  await saveActiveSession(session)
+  return { ok: true, session }
+}
+
 /** How many positions Review would ask now in a file (due + new within today's limit). */
 export async function reviewCount(fileId: string, newPerDay: number): Promise<number> {
   const file = await getFile(fileId)

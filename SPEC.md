@@ -77,8 +77,9 @@ Devices stay in step through optional cloud sync (§7.4, added 2026-12-19). With
 ## 5. Training
 
 ### 5.1 Modes
-- **Review (SRS)**: only cards that are due, scheduled by FSRS. Right first time = *Good*, wrong = *Again* (no Hard/Easy buttons). Never-reviewed positions are introduced at most **New positions per day** per repertoire (setting, default 20), earliest moves first. A card failed in a session is asked once more at the end of that session (not graded again).
-- **Drill**: every card in the chosen scope once, in random order; a wrongly answered card stays in the queue and comes back later in the session until answered correctly. The session ends when the queue is empty; the summary offers **Drill again** (same repertoire and scope). Drill results do *not* affect SRS scheduling (configurable later if desired). (Changed 2026-12-06: Drill used to refill and loop until stopped.)
+- **Review (SRS)**: only cards that are due, scheduled by FSRS. Right first time = *Good*, wrong = *Again* (no Hard/Easy buttons). Never-reviewed positions are introduced at most **New positions per day** per repertoire (setting, default 20), earliest moves first. Each card is asked once per round; a missed card is listed in the summary (and is due again soon, as FSRS schedules it).
+- **Drill**: every card in the chosen scope once, in random order. The summary offers **Drill again** (same repertoire and scope). Drill results do *not* affect SRS scheduling (configurable later if desired). (Changed 2026-12-06: Drill used to refill and loop until stopped.)
+- **Redo mistakes** (added 2026-12-28): the summary of both modes lists the mistakes and offers a round with only those; it ends with its own summary, so it can be repeated until nothing is missed. After a Review, redo answers are graded too, so a position now answered right is scheduled ahead instead of being due again minutes later. (Before, missed cards came back within the same session: once in Review, until right in Drill.)
 
 ### 5.2 Scope
 - Whole file, or everything below a chosen position node.
@@ -89,14 +90,14 @@ Devices stay in step through optional cloud sync (§7.4, added 2026-12-19). With
 - Before each card, the board replays the last **N** half-moves leading to the position (setting: 0 … all). When the next position continues the line already on the board (whether chosen by Follow line or by chance), there is no replay: only the moves since are played, usually just the opponent's reply.
 - Order after an answer (setting):
   - **Follow line**: continue down the same variation.
-  - **Random**: jump to a randomly chosen card (in Review too: the due list is not taken in order). Not straight back to the card just answered when others are left.
-  - **Mixed**: whole paths in a random order. A path is played to its end (at each branch a random way on; positions not in the session are played through), then another path is picked at random. Moves shared by several paths are asked once: a later path starts at its first card still to be asked. A missed card comes back when a path through it is next picked, not straight away unless it is the only one left. (Changed 2026-12-22: Mixed used to continue the line 60% of the time and otherwise jump to a random card.)
+  - **Random**: jump to a randomly chosen card (in Review too: the due list is not taken in order).
+  - **Mixed**: whole paths in a random order. A path is played to its end (at each branch a random way on; positions not in the session are played through), then another path is picked at random. Moves shared by several paths are asked once: a later path starts at its first card still to be asked. (Changed 2026-12-22: Mixed used to continue the line 60% of the time and otherwise jump to a random card.)
   - Follow line, when it has to jump (end of a line), takes the next card in order: Review's due list (earliest in the line first), Drill's shuffled list.
 - Wrong answer: show the correct move as an arrow (main move green, other accepted moves blue), allow retry; card graded as failed. An "also acceptable" move counts as correct, with a note naming the main move.
 - After an answer with a comment, or an accepted alternative, the session pauses on a Continue button; otherwise it moves on automatically.
-- **Stop & open**: end the session and open the editor on the current position (to investigate / annotate).
-- **Session persistence**: progress auto-saved; resume after app closes.
-- **End-of-session stats**: cards seen (each card counted once: a missed card that comes back again is not counted again, and getting it right then does not count as right first time), accuracy, failures list (clickable to open position), time spent (idle gaps over 5 minutes not counted), next due count (Review) or rounds completed (Drill).
+- **Pause & open position**: open the editor on the current position (to investigate / annotate). The session is kept, and a bar in the editor ("Back to Review" / "Back to Drill") returns to it: to the same position if it was not answered yet, to the mistake if one was being shown, otherwise to the next card. A mistake opened from the summary has a "Back to your mistakes" bar. (Changed 2026-12-28: this used to end the session.)
+- **Session persistence**: progress auto-saved; resume after app closes. The summary is kept too until Done; if left another way, the repertoire list shows a "See mistakes" bar.
+- **End-of-session stats**: cards seen (playing the shown move after a mistake does not count as right), accuracy, failures list (clickable to open position), time spent (idle gaps over 5 minutes not counted), next due count (Review) or rounds completed (Drill).
 
 ### 5.4 Notifications (Android)
 - One daily local notification at a user-chosen time when cards are due ("23 positions to review", with a per-repertoire breakdown). Off by default; switching it on asks Android for permission.

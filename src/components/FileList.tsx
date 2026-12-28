@@ -115,7 +115,9 @@ export default function FileList({ onOpen, onTrain, onSettings, incoming, onInco
     // The folder that was open may have been deleted (e.g. on import).
     if (folderId && !allFolders.some((f) => f.folderId === folderId)) openFolder(null)
     setFiles(list)
-    setPaused(await loadActiveSession())
+    // Results with nothing left to redo need no reminder.
+    const active = await loadActiveSession()
+    setPaused(active?.finished && active.stats.failed.length === 0 ? null : active)
     const { newPerDay } = await loadSettings()
     const counts: Record<string, number> = {}
     for (const f of list) counts[f.fileId] = await reviewCount(f.fileId, newPerDay)
@@ -211,8 +213,11 @@ export default function FileList({ onOpen, onTrain, onSettings, incoming, onInco
       {paused && files && (
         <div className="resume-banner">
           <span>
-            Unfinished {paused.mode === 'review' ? 'Review' : 'Drill'}:{' '}
-            {files.find((f) => f.fileId === paused.fileId)?.name ?? 'repertoire'} · {paused.queue.length} left
+            {paused.finished ? 'Finished' : 'Unfinished'} {paused.mode === 'review' ? 'Review' : 'Drill'}:{' '}
+            {files.find((f) => f.fileId === paused.fileId)?.name ?? 'repertoire'} ·{' '}
+            {paused.finished
+              ? `${paused.stats.failed.length} ${paused.stats.failed.length === 1 ? 'mistake' : 'mistakes'}`
+              : `${paused.queue.length} left`}
           </span>
           <span className="header-buttons">
             <button
@@ -224,7 +229,7 @@ export default function FileList({ onOpen, onTrain, onSettings, incoming, onInco
               Discard
             </button>
             <button className="primary" onClick={onTrain}>
-              Resume
+              {paused.finished ? 'See mistakes' : 'Resume'}
             </button>
           </span>
         </div>

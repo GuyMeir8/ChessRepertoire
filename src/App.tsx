@@ -12,7 +12,8 @@ import Dialog from './components/Dialog'
 
 type Screen =
   | { kind: 'list' }
-  | { kind: 'editor'; fileId: string; nodeId?: string }
+  /** `backLabel`: opened from training, with a button to go back to it. */
+  | { kind: 'editor'; fileId: string; nodeId?: string; backLabel?: string }
   | { kind: 'training' }
   | { kind: 'settings' }
 
@@ -75,9 +76,10 @@ function App() {
           key={screen.fileId + (screen.nodeId ?? '')}
           fileId={screen.fileId}
           initialNodeId={screen.nodeId}
+          backLabel={screen.backLabel}
           onBack={toList}
           onTrain={toTraining}
-          onOpenFile={(fileId) => setScreen({ kind: 'editor', fileId })}
+          onOpenFile={(fileId) => setScreen({ kind: 'editor', fileId, backLabel: screen.backLabel })}
         />
       )
     case 'training':
@@ -86,7 +88,7 @@ function App() {
           key={trainingRun}
           onExit={toList}
           onRestart={() => setTrainingRun((n) => n + 1)}
-          onOpenPosition={(fileId, nodeId) => setScreen({ kind: 'editor', fileId, nodeId })}
+          onOpenPosition={(fileId, nodeId, backLabel) => setScreen({ kind: 'editor', fileId, nodeId, backLabel })}
         />
       )
     case 'settings':

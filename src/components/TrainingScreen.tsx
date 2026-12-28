@@ -3,7 +3,7 @@ import Board, { type PlayedMove } from './Board'
 import { getFile, type RepertoireFile } from '../model/db'
 import { checkAnswer, checkQuestion, deriveCards, questionAnswerText, sideToMove, type Card, type MoveCard, type QuestionCard } from '../model/cards'
 import { loadSettings, type AppSettings } from '../model/settings'
-import { clearActiveSession, loadActiveSession, saveActiveSession, startReviewChain, startTraining } from '../model/sessionStore'
+import { clearActiveSession, loadActiveSession, saveActiveSession, startRedo, startReviewChain, startTraining } from '../model/sessionStore'
 import { dueSoon, gradeCard } from '../model/srs'
 import { chooseNext, recordAnswer, startCard, type NextCard, type TrainingSession } from '../model/training'
 import { pathTo, type MoveNode, type MoveTree } from '../model/tree'
@@ -11,8 +11,11 @@ import { pathTo, type MoveNode, type MoveTree } from '../model/tree'
 interface Props {
   /** Leave training; the session stays saved for later. */
   onExit: () => void
-  /** End training and open the editor at a position. */
-  onOpenPosition: (fileId: string, nodeId: string) => void
+  /**
+   * Open the editor at a position. The session stays saved; `backLabel` is for
+   * the button that returns to it.
+   */
+  onOpenPosition: (fileId: string, nodeId: string, backLabel: string) => void
   /** A new session has been started from the summary: show it. */
   onRestart: () => void
 }
@@ -113,8 +116,9 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
 
   const finish = useCallback(
     async (s: TrainingSession, f: RepertoireFile) => {
-      await persist(s)
-      await clearActiveSession()
+      // Kept until the user leaves the results, so a mistake can be opened in
+      // the editor and the list is still there afterwards.
+      if (!s.finished) await persist({ ...s, finished: true })
       const all = deriveCards(f.fileId, f.tree, f.color)
       setNextDue(await dueSoon(f.fileId, all, 24 * 60 * 60 * 1000))
       setFeedback(null)
@@ -124,14 +128,37 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     [persist],
   )
 
+  /** Show that the answer was wrong, and what is right. A move is then played by the user. */
+  const showMistake = useCallback((card: Card, f: RepertoireFile, node: MoveNode) => {
+    if (card.kind === 'question') {
+      if (card.question.kind === 'squares') setShapes(card.question.squares.map((sq) => `G${sq}`))
+      setFeedback({ kind: 'wrong', text: `Not quite. Answer: ${questionAnswerText(card.question)}` })
+      setPhase('answered')
+      return
+    }
+    setShapes([
+      ...card.mainMoves.map((u) => `G${u.slice(0, 2)}${u.slice(2, 4)}`),
+      ...card.acceptedMoves.filter((u) => !card.mainMoves.includes(u)).map((u) => `B${u.slice(0, 2)}${u.slice(2, 4)}`),
+    ])
+    const main = card.mainMoves.map((u) => sanFor(f.tree, card, u)).join(' or ')
+    const child = childFor(f.tree, card, node.id, card.mainMoves[0])
+    setFeedback({ kind: 'wrong', text: `Not your repertoire move. Play ${main}.`, comment: child?.comment })
+    setPhase('wrong')
+  }, [])
+
   /** Counts cards shown, so each showing of a question gets a fresh answer order. */
   const [shownCount, setShownCount] = useState(0)
-  /** Show a card: replay the moves leading to it, then wait for the answer. */
+  /**
+   * Show a card: replay the moves leading to it, then wait for the answer.
+   * `missed`: the card was already answered wrong before the session was left;
+   * show that mistake again instead of asking anew.
+   */
   const present = useCallback(
-    async (next: NextCard, f: RepertoireFile, s: TrainingSession, st: AppSettings, fromNodeId?: string) => {
+    async (next: NextCard, f: RepertoireFile, s: TrainingSession, st: AppSettings, fromNodeId?: string, missed?: Card) => {
       const myRun = ++runId.current
-      await persist(startCard(s, next))
-      failedThisCard.current = false
+      await persist(missed ? s : startCard(s, next))
+      failedThisCard.current = !!missed
+      answeredNodeRef.current = missed?.kind === 'question' ? next.nodeId : null
       setFeedback(null)
       setShapes([])
       setPicked([])
@@ -164,9 +191,10 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
       const node = f.tree.nodes[next.nodeId]
       setFen(node.fen)
       setLastMove(node.uci || undefined)
-      setPhase('await')
+      if (missed) showMistake(missed, f, node)
+      else setPhase('await')
     },
-    [persist],
+    [persist, showMistake],
   )
 
   // Load the session, file and settings, then show the first (or saved) card.
@@ -200,16 +228,25 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
       setFile(f)
       setSettings(st)
       setSession(fixed)
-      if (fixed.queue.length === 0) {
+      if (fixed.finished) {
         await finish(fixed, f)
         return
       }
       const cardsNow = deriveCards(f.fileId, f.tree, f.color, scope)
       const map = new Map(cardsNow.map((c) => [c.cardId, c]))
-      const next: NextCard | null = fixed.current
-        ? { ...fixed.current, followed: false }
-        : chooseNext(fixed, { tree: f.tree, cards: map, order: st.order })
+      const at = fixed.current
+      const card = at ? map.get(at.cardId) : undefined
+      if (at && card && at.answered !== 'right') {
+        // Back to the position being asked, or to the mistake being shown.
+        const next: NextCard = { cardId: at.cardId, nodeId: at.nodeId, followed: false }
+        await present(next, f, fixed, st, undefined, at.answered === 'wrong' ? card : undefined)
+        return
+      }
+      // The last card was done: go on from there.
+      const after = at && card ? (card.kind === 'move' ? childFor(f.tree, card, at.nodeId, card.mainMoves[0])?.id : at.nodeId) : undefined
+      const next = chooseNext(fixed, { tree: f.tree, cards: map, order: st.order }, after)
       if (next) await present(next, f, fixed, st)
+      else await finish(fixed, f)
     })()
     return () => {
       cancelled = true
@@ -248,14 +285,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
       setFen(node.fen)
       setLastMove(node.uci || undefined)
       setResetKey((k) => k + 1)
-      setShapes([
-        ...card.mainMoves.map((u) => `G${u.slice(0, 2)}${u.slice(2, 4)}`),
-        ...card.acceptedMoves.filter((u) => !card.mainMoves.includes(u)).map((u) => `B${u.slice(0, 2)}${u.slice(2, 4)}`),
-      ])
-      const main = card.mainMoves.map((u) => sanFor(file.tree, card, u)).join(' or ')
-      const child = childFor(file.tree, card, node.id, card.mainMoves[0])
-      setFeedback({ kind: 'wrong', text: `Not your repertoire move. Play ${main}.`, comment: child?.comment })
-      setPhase('wrong')
+      showMistake(card, file, node)
       return
     }
 
@@ -268,6 +298,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
 
     if (failedThisCard.current) {
       // A retry after a wrong answer: no new grade, just continue.
+      await persist({ ...s, current: { ...s.current, answered: 'right' } })
       setFeedback({ kind: 'retry-ok', text: 'That’s it.', comment: child?.comment })
     } else {
       await persist(recordAnswer(s, card.cardId, true))
@@ -300,7 +331,9 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     if (s.mode === 'review') await gradeCard(file.fileId, card.cardId, correct)
     // The line goes on from the position the question was about.
     answeredNodeRef.current = s.current.nodeId
+    if (!correct) showMistake(card, file, file.tree.nodes[s.current.nodeId])
     if (q.kind === 'squares') {
+      // The tapped squares that are wrong are shown too.
       setShapes([...q.squares.map((sq) => `G${sq}`), ...answer.filter((sq) => !q.squares.includes(sq as string)).map((sq) => `R${sq}`)])
     }
     if (correct) {
@@ -309,9 +342,6 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
       const myRun = runId.current
       await sleep(AUTO_CONTINUE_MS * 2)
       if (runId.current === myRun) continueTraining()
-    } else {
-      setFeedback({ kind: 'wrong', text: `Not quite. Answer: ${questionAnswerText(q)}` })
-      setPhase('answered')
     }
   }
 
@@ -338,6 +368,20 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     else setRestartError(result.reason)
   }
 
+  /** A new round with only this round's mistakes. */
+  async function redoMistakes() {
+    if (!session) return
+    const result = await startRedo(session)
+    if (result.ok) onRestart()
+    else setRestartError(result.reason)
+  }
+
+  /** Leave the results. */
+  async function done() {
+    await clearActiveSession()
+    onExit()
+  }
+
   /** "Review all": go on to the next repertoire with something due. */
   async function reviewNext() {
     if (!session?.nextFiles || !settings) return
@@ -346,12 +390,13 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     else setRestartError('Nothing else is due. All done!')
   }
 
-  async function stopAndOpen() {
+  /** Open the position in the editor; the session waits, saved as it is. */
+  async function pauseAndOpen() {
     const s = sessionRef.current
+    if (!s?.current) return
     runId.current++
-    await clearActiveSession()
-    if (s?.current) onOpenPosition(s.fileId, s.current.nodeId)
-    else onExit()
+    await persist(s)
+    onOpenPosition(s.fileId, s.current.nodeId, `Back to ${s.mode === 'review' ? 'Review' : 'Drill'}`)
   }
 
   async function endSession() {
@@ -371,10 +416,12 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
   }
   if (!file || !session || !settings) return null
 
-  const modeLabel = session.mode === 'review' ? 'Review' : 'Drill'
+  const modeLabel = (session.mode === 'review' ? 'Review' : 'Drill') + (session.redo ? ' mistakes' : '')
 
   if (phase === 'summary') {
     const { asked, firstTryCorrect, failed } = session.stats
+    /** Mistakes still in the repertoire (positions may have been edited since). */
+    const mistakes = failed.flatMap((id) => cardMap.get(id) ?? [])
     const accuracy = asked ? Math.round((100 * firstTryCorrect) / asked) : 0
     return (
       <main className="file-list-screen summary">
@@ -408,21 +455,19 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
             </div>
           )}
         </div>
-        {failed.length > 0 && (
+        {mistakes.length > 0 && (
           <>
             <h2 className="section-title">Mistakes</h2>
             <ul className="failure-list">
-              {failed.map((cardId) => {
-                const card = cardMap.get(cardId)
-                if (!card) return null
+              {mistakes.map((card) => {
                 const nodeId = card.nodeIds[0]
                 const answer =
                   card.kind === 'move'
                     ? card.mainMoves.map((u) => sanFor(file.tree, card, u)).join(' / ')
                     : questionAnswerText(card.question)
                 return (
-                  <li key={cardId}>
-                    <button onClick={() => onOpenPosition(file.fileId, nodeId)}>
+                  <li key={card.cardId}>
+                    <button onClick={() => onOpenPosition(file.fileId, nodeId, 'Back to your mistakes')}>
                       <span>
                         {lineText(file.tree, nodeId)}
                         {card.kind === 'question' && <span className="failure-question">{card.question.prompt}</span>}
@@ -437,20 +482,25 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
         )}
         {restartError && <p className="notice">{restartError}</p>}
         <div className="dialog-buttons">
+          {mistakes.length > 0 && (
+            <button className="primary" onClick={redoMistakes} title="Go through only the positions you got wrong">
+              Redo mistakes ({mistakes.length})
+            </button>
+          )}
           {session.mode === 'drill' && (
-            <button onClick={drillAgain} title="Drill the same positions once more">
+            <button onClick={drillAgain} title="Drill all the positions once more">
               Drill again
             </button>
           )}
           {session.nextFiles?.length ? (
             <>
-              <button onClick={onExit}>Stop here</button>
-              <button className="primary" onClick={reviewNext} title="Review all: go on to the next repertoire">
+              <button onClick={done}>Stop here</button>
+              <button className={mistakes.length ? '' : 'primary'} onClick={reviewNext} title="Review all: go on to the next repertoire">
                 Next repertoire ({session.nextFiles.length} left)
               </button>
             </>
           ) : (
-            <button className="primary" onClick={onExit}>
+            <button className={mistakes.length ? '' : 'primary'} onClick={done}>
               Done
             </button>
           )}
@@ -529,8 +579,8 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
             )}
           </div>
           <div className="training-actions">
-            <button onClick={stopAndOpen} title="End training and open this position in the editor">
-              Stop & open position
+            <button onClick={pauseAndOpen} title="Open this position in the editor; you can come back to where you were">
+              Pause & open position
             </button>
             <button onClick={endSession}>End session</button>
           </div>

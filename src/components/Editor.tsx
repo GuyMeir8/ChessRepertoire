@@ -44,8 +44,10 @@ interface Props {
   fileId: string
   /** Open at this move instead of the start position (if it still exists). */
   initialNodeId?: string
+  /** Opened from a training session: the text of the button that returns to it. */
+  backLabel?: string
   onBack: () => void
-  /** A training session was started: go to the training screen. */
+  /** Go to the training screen (a session was started, or is waiting). */
   onTrain: () => void
   /** Open another repertoire (e.g. one just split off). */
   onOpenFile: (fileId: string) => void
@@ -81,7 +83,7 @@ function moveTitle(node: MoveNode): string {
   return node.ply % 2 === 1 ? `${n}. ${node.san}` : `${n}... ${node.san}`
 }
 
-export default function Editor({ fileId, initialNodeId, onBack, onTrain, onOpenFile }: Props) {
+export default function Editor({ fileId, initialNodeId, backLabel, onBack, onTrain, onOpenFile }: Props) {
   const [file, setFile] = useState<RepertoireFile | null | undefined>(undefined)
 
   useEffect(() => {
@@ -98,18 +100,20 @@ export default function Editor({ fileId, initialNodeId, onBack, onTrain, onOpenF
       </main>
     )
   }
-  return <EditorLoaded file={file} initialNodeId={initialNodeId} onBack={onBack} onTrain={onTrain} onOpenFile={onOpenFile} />
+  return <EditorLoaded file={file} initialNodeId={initialNodeId} backLabel={backLabel} onBack={onBack} onTrain={onTrain} onOpenFile={onOpenFile} />
 }
 
 function EditorLoaded({
   file,
   initialNodeId,
+  backLabel,
   onBack,
   onTrain,
   onOpenFile,
 }: {
   file: RepertoireFile
   initialNodeId?: string
+  backLabel?: string
   onBack: () => void
   onTrain: () => void
   onOpenFile: (fileId: string) => void
@@ -344,6 +348,14 @@ function EditorLoaded({
           ⋯
         </button>
       </header>
+      {backLabel && (
+        <div className="back-to-training">
+          <span>Your place is kept while you edit.</span>
+          <button className="primary" onClick={onTrain}>
+            {backLabel}
+          </button>
+        </div>
+      )}
       <main className="app">
         <section className="board-column">
           <Board

@@ -9,11 +9,11 @@ export type TrainingMode = 'review' | 'drill'
 export type TrainingOrder = 'follow' | 'random' | 'mixed'
 
 export interface SessionStats {
-  /** Different cards asked (a missed card coming back again is not counted twice). */
+  /** Cards answered. */
   asked: number
-  /** Cards answered correctly the first time they came up this session. */
+  /** Cards answered correctly (retries after a wrong answer do not count). */
   firstTryCorrect: number
-  /** Cards failed at least once (cardIds, no duplicates). */
+  /** Cards answered wrong (cardIds): the list of mistakes, and what "Redo mistakes" asks. */
   failed: string[]
 }
 
@@ -25,14 +25,20 @@ export interface TrainingSession {
   scopeNodeId: string | null
   /** Cards still to ask, next first. */
   queue: string[]
-  /** Review: cards already put back once after a failure. */
-  requeued: string[]
   startedAt: number
   /** Time actually spent training (ms), excluding time away. */
   activeMs: number
   stats: SessionStats
-  /** The position being asked (persisted so a session resumes where it was). */
-  current: { cardId: string; nodeId: string } | null
+  /**
+   * The position being asked (persisted so a session resumes where it was).
+   * `answered` once it has its answer: "wrong" while the mistake is still
+   * being shown, "right" when the next card is to come.
+   */
+  current: { cardId: string; nodeId: string; answered?: 'right' | 'wrong' } | null
+  /** Every card is done: the results are shown until the user leaves them. */
+  finished?: boolean
+  /** This round asks only the mistakes of the round before it. */
+  redo?: boolean
   /** "Review all": repertoires still to review after this one, in order. */
   nextFiles?: string[]
 }
@@ -71,7 +77,6 @@ export function createSession(
     mode,
     scopeNodeId,
     queue: mode === 'drill' ? shuffle(queueCardIds, rng) : [...queueCardIds],
-    requeued: [],
     startedAt: now,
     activeMs: 0,
     stats: { asked: 0, firstTryCorrect: 0, failed: [] },
@@ -104,12 +109,11 @@ interface NextContext {
  * moves shared by several paths are not asked again.
  */
 function chooseOnRandomPath(session: TrainingSession, ctx: NextContext, rng: Rng, fromNodeId?: string): NextCard | null {
-  // Queued cards per node: questions first, then the move card. The card just
-  // answered (back in the queue after a mistake) waits its turn.
+  // Queued cards per node: questions first, then the move card.
   const cardsAt = new Map<string, string[]>()
   for (const id of session.queue) {
     const card = ctx.cards.get(id)
-    if (!card || id === session.current?.cardId) continue
+    if (!card) continue
     for (const nodeId of card.nodeIds) {
       const here = cardsAt.get(nodeId) ?? []
       cardsAt.set(nodeId, card.kind === 'question' ? [id, ...here] : [...here, id])
@@ -141,20 +145,15 @@ export function chooseNext(session: TrainingSession, ctx: NextContext, afterNode
 
   if (ctx.order === 'mixed') {
     // Finish the path on the board, then start another one.
-    const next =
-      (afterNodeId !== undefined ? chooseOnRandomPath(session, ctx, rng, afterNodeId) : null) ?? chooseOnRandomPath(session, ctx, rng)
-    if (next) return next
-    // Only the card just answered is left: ask it again (below).
+    return (afterNodeId !== undefined ? chooseOnRandomPath(session, ctx, rng, afterNodeId) : null) ?? chooseOnRandomPath(session, ctx, rng)
   }
 
   if (ctx.order === 'follow' && afterNodeId !== undefined) {
-    // Queued cards at a node: its questions first, then its move card. The
-    // card just answered (back in the queue after a mistake) waits its turn.
-    const justAsked = session.current?.cardId
+    // Queued cards at a node: its questions first, then its move card.
     const idsAt = (n: MoveNode | undefined): string[] => {
       if (!n || n.explored || (scope && !scope.has(n.id))) return []
-      return [...(n.questions ?? []).map((q) => questionCardId(session.fileId, q.id)), `${session.fileId}|${positionKey(n.fen)}`].filter(
-        (id) => queued.has(id) && id !== justAsked,
+      return [...(n.questions ?? []).map((q) => questionCardId(session.fileId, q.id)), `${session.fileId}|${positionKey(n.fen)}`].filter((id) =>
+        queued.has(id),
       )
     }
     const after = ctx.tree.nodes[afterNodeId]
@@ -171,12 +170,8 @@ export function chooseNext(session: TrainingSession, ctx: NextContext, afterNode
 
   // Jump. "Follow line" takes the next card in queue order (Review: the
   // scheduler's order, earliest in the line first). Random picks any
-  // queued card, except the one just answered when there is another.
-  let cardId = session.queue[0]
-  if (ctx.order !== 'follow') {
-    const others = session.queue.filter((id) => id !== session.current?.cardId)
-    cardId = pick(others.length ? others : session.queue, rng)
-  }
+  // queued card.
+  const cardId = ctx.order === 'follow' ? session.queue[0] : pick(session.queue, rng)
   const card = ctx.cards.get(cardId)
   if (!card) return null
   const nodeChoices = card.nodeIds.filter((id) => !scope || scope.has(id))
@@ -191,34 +186,24 @@ export function startCard(session: TrainingSession, next: NextCard): TrainingSes
 
 /**
  * Record the first answer to the current card (retries after a wrong answer
- * are not recorded).
+ * are not recorded). Right or wrong, the card is done for this round: mistakes
+ * are listed at the end and can be asked again in a round of their own.
  */
 export function recordAnswer(session: TrainingSession, cardId: string, correct: boolean): TrainingSession {
-  // A missed card that comes back is a second attempt: it changes neither
-  // the count nor the "right first time" score.
-  const repeat = session.stats.failed.includes(cardId)
-  const stats: SessionStats = repeat
-    ? session.stats
-    : {
-        asked: session.stats.asked + 1,
-        firstTryCorrect: session.stats.firstTryCorrect + (correct ? 1 : 0),
-        failed: correct ? session.stats.failed : [...session.stats.failed, cardId],
-      }
-  const queue = session.queue.filter((id) => id !== cardId)
-  let requeued = session.requeued
-  if (session.mode === 'drill') {
-    // Wrong: stays in the queue and comes back later in the session.
-    if (!correct) queue.push(cardId)
-  } else if (!correct && !requeued.includes(cardId)) {
-    // Review: a failed card comes back once at the end of the session.
-    queue.push(cardId)
-    requeued = [...requeued, cardId]
+  const { asked, firstTryCorrect, failed } = session.stats
+  return {
+    ...session,
+    stats: {
+      asked: asked + 1,
+      firstTryCorrect: firstTryCorrect + (correct ? 1 : 0),
+      failed: correct || failed.includes(cardId) ? failed : [...failed, cardId],
+    },
+    queue: session.queue.filter((id) => id !== cardId),
+    current: session.current && { ...session.current, answered: correct ? 'right' : 'wrong' },
   }
-
-  return { ...session, stats, queue, requeued }
 }
 
-/** A session ends when every card has been answered (Drill: answered correctly). */
+/** A round ends when every card has been answered once. */
 export function isFinished(session: TrainingSession): boolean {
   return session.queue.length === 0
 }

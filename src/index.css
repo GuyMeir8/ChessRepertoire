@@ -1269,6 +1269,19 @@ textarea {
   flex-shrink: 0;
 }
 
+/* The editor opened from training: a bar to go back to the session. */
+.back-to-training {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0.5rem 1rem 0;
+  padding: 0.4rem 0.4rem 0.4rem 0.8rem;
+  background: #1f3b2b;
+  border: 1px solid #3fa66b;
+  border-radius: 8px;
+}
+
 /* Folders in the repertoire list */
 .folder-row {
   flex-wrap: nowrap;

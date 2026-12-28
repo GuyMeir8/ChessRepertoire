@@ -31,11 +31,6 @@ describe('chooseNext', () => {
     expect(chooseNext(s, { tree, cards: cardMap, order: 'random', rng: seq(0) })!.cardId).toBe(ids[0])
   })
 
-  it('in random order does not jump straight back to the card just answered', () => {
-    const s = startCard(createSession('f', 'review', null, ids.slice(0, 2)), { cardId: ids[0], nodeId: '', followed: false })
-    expect(chooseNext(s, { tree, cards: cardMap, order: 'random', rng: seq(0) })!.cardId).toBe(ids[1])
-  })
-
   it('follows the line after a correct answer when ordered to', () => {
     const s = createSession('f', 'review', null, [cardAt(['e4', 'e5']), cardAt(['e4', 'e5', 'Nf3', 'Nc6'])])
     // The user just played 2.Nf3; the opponent reply 2...Nc6 leads to a queued card.
@@ -80,16 +75,15 @@ describe('chooseNext in mixed order', () => {
   /** Which path each last question belongs to. */
   const endOf = new Map(Object.entries(paths).map(([name, sans]) => [nodeAt(t, sans.slice(0, -1)), name]))
 
-  /** Play a whole session, answering with the main move; `miss` is failed the first time. */
-  function play(mode: 'review' | 'drill', queue: string[], rng: () => number, miss?: string) {
+  /** Play a whole session, answering with the main move (`misses`: answered wrong first). */
+  function play(mode: 'review' | 'drill', queue: string[], rng: () => number, misses: string[] = []) {
     let s = createSession('f', mode, null, queue, rng)
     const asked: { cardId: string; nodeId: string; followed: boolean }[] = []
     let after: string | undefined
     while (!isFinished(s)) {
       const next = chooseNext(s, { tree: t, cards: map, order: 'mixed', rng }, after)!
-      const correct = next.cardId !== miss || asked.some((a) => a.cardId === miss)
       asked.push(next)
-      s = recordAnswer(startCard(s, next), next.cardId, correct)
+      s = recordAnswer(startCard(s, next), next.cardId, !misses.includes(next.cardId))
       after = t.nodes[next.nodeId].children[0]
       if (asked.length > 100) throw new Error('session does not end')
     }
@@ -125,58 +119,37 @@ describe('chooseNext in mixed order', () => {
     expect(next).toEqual({ cardId: last, nodeId: nodeAt(t, paths.A.slice(0, -1)), followed: true })
   })
 
-  it('brings a missed card back once, not straight away', () => {
+  it('asks every card once, also when some are missed', () => {
     for (let seed = 1; seed <= 50; seed++) {
-      const miss = all[seed % all.length].cardId
-      const asked = play('drill', all.map((c) => c.cardId), seeded(seed * 7919), miss).map((a) => a.cardId)
-      expect(asked.length).toBe(all.length + 1)
-      const first = asked.indexOf(miss)
-      if (first < asked.length - 2) expect(asked[first + 1]).not.toBe(miss)
+      const misses = all.filter((_, i) => i % 3 === seed % 3).map((c) => c.cardId)
+      const asked = play('drill', all.map((c) => c.cardId), seeded(seed * 7919), misses).map((a) => a.cardId)
+      expect([...asked].sort()).toEqual(all.map((c) => c.cardId).sort())
     }
   })
-
-  it('asks the card just missed again when it is the only one left', () => {
-    const { cardId, nodeIds } = all[0]
-    const s = startCard(createSession('f', 'drill', null, [cardId]), { cardId, nodeId: nodeIds[0], followed: false })
-    expect(chooseNext(s, { tree: t, cards: map, order: 'mixed' }, t.nodes[nodeIds[0]].children[0])!.cardId).toBe(cardId)
-  })
 })
 
-describe('recordAnswer: review', () => {
-  it('removes answered cards and finishes when empty', () => {
-    let s = createSession('f', 'review', null, [ids[0], ids[1]])
-    s = recordAnswer(s, ids[0], true)
-    s = recordAnswer(s, ids[1], true)
-    expect(isFinished(s)).toBe(true)
-    expect(s.stats).toEqual({ asked: 2, firstTryCorrect: 2, failed: [] })
-  })
+describe('recordAnswer', () => {
+  for (const mode of ['review', 'drill'] as const) {
+    it(`asks each card once in ${mode}, and lists the mistakes`, () => {
+      let s = createSession('f', mode, null, [ids[0], ids[1]], seq(0))
+      const [first, second] = s.queue
+      s = recordAnswer(s, first, false)
+      expect(s.queue).toEqual([second])
+      expect(isFinished(s)).toBe(false)
+      s = recordAnswer(s, second, true)
+      expect(isFinished(s)).toBe(true)
+      expect(s.stats).toEqual({ asked: 2, firstTryCorrect: 1, failed: [first] })
+    })
+  }
 
-  it('asks a failed card once more at the end', () => {
-    let s = createSession('f', 'review', null, [ids[0], ids[1]])
+  it('remembers that the current card was answered, until the next one is asked', () => {
+    let s = startCard(createSession('f', 'review', null, ids), { cardId: ids[0], nodeId: 'n0', followed: false })
+    expect(s.current).toEqual({ cardId: ids[0], nodeId: 'n0' })
+    expect(recordAnswer(s, ids[0], true).current).toEqual({ cardId: ids[0], nodeId: 'n0', answered: 'right' })
     s = recordAnswer(s, ids[0], false)
-    expect(s.queue).toEqual([ids[1], ids[0]])
-    s = recordAnswer(s, ids[1], true)
-    s = recordAnswer(s, ids[0], false) // failed again: not requeued a second time
-    expect(isFinished(s)).toBe(true)
-    expect(s.stats.failed).toEqual([ids[0]])
-    // The repeat is not counted again.
-    expect(s.stats).toEqual({ asked: 2, firstTryCorrect: 1, failed: [ids[0]] })
-  })
-})
-
-describe('recordAnswer: drill', () => {
-  it('brings wrong cards back later and ends when all are answered correctly', () => {
-    let s = createSession('f', 'drill', null, [ids[0], ids[1]], seq(0))
-    const first = s.queue[0]
-    const second = s.queue[1]
-    s = recordAnswer(s, first, false)
-    expect(s.queue).toEqual([second, first])
-    s = recordAnswer(s, second, true)
-    expect(isFinished(s)).toBe(false)
-    s = recordAnswer(s, first, true)
-    expect(isFinished(s)).toBe(true)
-    // Right on the comeback does not count as right first time.
-    expect(s.stats).toEqual({ asked: 2, firstTryCorrect: 1, failed: [first] })
+    expect(s.current).toEqual({ cardId: ids[0], nodeId: 'n0', answered: 'wrong' })
+    s = startCard(s, { cardId: ids[1], nodeId: 'n1', followed: true })
+    expect(s.current).toEqual({ cardId: ids[1], nodeId: 'n1' })
   })
 })
 
@@ -202,11 +175,11 @@ describe('chooseNext with questions', () => {
     expect(next).toMatchObject({ cardId: 'f|q|a', followed: true })
   })
 
-  it('does not repeat a question at once after a mistake', () => {
+  it('goes on after a question answered wrong', () => {
     const nf3 = nodeAt(qtree, ['e4', 'e5', 'Nf3'])
     let s = createSession('f', 'review', null, all)
     s = startCard(s, { cardId: 'f|q|a', nodeId: nf3, followed: true })
-    s = recordAnswer(s, 'f|q|a', false) // back in the queue
+    s = recordAnswer(s, 'f|q|a', false)
     const next = chooseNext(s, { tree: qtree, cards: qmap, order: 'follow' }, nf3)!
     expect(next.cardId).not.toBe('f|q|a')
     expect(next.followed).toBe(true)
