@@ -848,14 +848,39 @@ button,
 .failure-list {
   list-style: none;
   padding: 0;
-  margin: 0;
+  margin: 0.6rem 0;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
 }
 
+.failure-list li {
+  display: flex;
+  align-items: stretch;
+}
+
+/* The whole strip beside a position can be tapped, not only the small box. */
+.looked-tick {
+  display: flex;
+  align-items: center;
+  padding: 0 0.75rem 0 0.25rem;
+  cursor: pointer;
+}
+
+.looked-tick input {
+  width: 1.3rem;
+  height: 1.3rem;
+  margin: 0;
+  accent-color: #3fa66b;
+}
+
+.failure-list .looked-at button {
+  opacity: 0.7;
+}
+
 .failure-list button {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   text-align: left;
   display: flex;
   flex-wrap: wrap;

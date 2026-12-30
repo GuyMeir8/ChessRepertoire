@@ -52,6 +52,8 @@ export interface TrainingSession {
   redo?: boolean
   /** Positions marked for review, in the order they were marked. */
   marks?: Mark[]
+  /** Items of the results list ticked as looked at (cardIds). Not carried into a new round. */
+  lookedAt?: string[]
   /**
    * Redo after a Review: cards that were right in that Review and are only
    * asked again because they were marked. Their schedule is left alone.
@@ -236,6 +238,12 @@ export function setMark(session: TrainingSession, mark: Mark): TrainingSession {
 
 export function removeMark(session: TrainingSession, cardId: string): TrainingSession {
   return { ...session, marks: (session.marks ?? []).filter((m) => m.cardId !== cardId) }
+}
+
+/** Tick or untick an item of the results list as looked at. */
+export function setLookedAt(session: TrainingSession, cardId: string, looked: boolean): TrainingSession {
+  const others = (session.lookedAt ?? []).filter((id) => id !== cardId)
+  return { ...session, lookedAt: looked ? [...others, cardId] : others }
 }
 
 export interface RevisitItem {

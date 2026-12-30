@@ -6,7 +6,7 @@ import { checkAnswer, checkQuestion, deriveCards, questionAnswerText, sideToMove
 import { loadSettings, type AppSettings } from '../model/settings'
 import { clearActiveSession, loadActiveSession, saveActiveSession, startRedo, startReviewChain, startTraining } from '../model/sessionStore'
 import { dueSoon, gradeCard } from '../model/srs'
-import { chooseNext, lastAnswered, recordAnswer, removeMark, setMark, startCard, toRevisit, type Mark, type NextCard, type TrainingSession } from '../model/training'
+import { chooseNext, lastAnswered, recordAnswer, removeMark, setLookedAt, setMark, startCard, toRevisit, type Mark, type NextCard, type TrainingSession } from '../model/training'
 import { pathTo, type MoveNode, type MoveTree } from '../model/tree'
 
 interface Props {
@@ -411,6 +411,20 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     setPicked((p) => (p.includes(value) ? p.filter((x) => x !== value) : [...p, value]))
   }
 
+  /** Tick or untick a position in the results as looked at. */
+  async function tickLookedAt(cardId: string, looked: boolean) {
+    if (!sessionRef.current) return
+    // Time on the results screen is not training time.
+    lastTick.current = Date.now()
+    await persist(setLookedAt(sessionRef.current, cardId, looked))
+  }
+
+  /** Open a position from the results in the editor; that ticks it as looked at. */
+  async function openResult(cardId: string, nodeId: string, note?: string) {
+    await tickLookedAt(cardId, true)
+    if (file) onOpenPosition(file.fileId, nodeId, 'Back to the results', note)
+  }
+
   /** Start the same Drill (same repertoire and positions) again. */
   async function drillAgain() {
     if (!session || !settings) return
@@ -458,6 +472,10 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
 
   function isMarkedCard(cardId: string | undefined): boolean {
     return !!session?.marks?.some((m) => m.cardId === cardId)
+  }
+
+  function isLookedAt(cardId: string): boolean {
+    return !!session?.lookedAt?.includes(cardId)
   }
 
   /** The right answer to a card, in words. */
@@ -597,13 +615,24 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
         {revisit.length > 0 && (
           <>
             <h2 className="section-title">{listTitle}</h2>
-            <p className="hint small">Tap a position to open it in the editor.</p>
+            <p className="hint small">
+              Tap a position to open it in the editor; that ticks it as looked at. {revisit.filter((r) => isLookedAt(r.cardId)).length} of{' '}
+              {revisit.length} looked at.
+            </p>
             <ul className="failure-list">
               {revisit.map(({ card, mistake, mark }) => {
                 const nodeId = mark && file.tree.nodes[mark.nodeId] ? mark.nodeId : card.nodeIds[0]
                 return (
-                  <li key={card.cardId}>
-                    <button onClick={() => onOpenPosition(file.fileId, nodeId, 'Back to the results', mark?.note)}>
+                  <li key={card.cardId} className={isLookedAt(card.cardId) ? 'looked-at' : ''}>
+                    <label className="looked-tick" title="Looked at">
+                      <input
+                        type="checkbox"
+                        aria-label="Looked at"
+                        checked={isLookedAt(card.cardId)}
+                        onChange={(e) => tickLookedAt(card.cardId, e.target.checked)}
+                      />
+                    </label>
+                    <button onClick={() => openResult(card.cardId, nodeId, mark?.note)}>
                       <span className="failure-main">
                         <span className="failure-badges">
                           {mistake && <span className="badge mistake">✗ Mistake</span>}

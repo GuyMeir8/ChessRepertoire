@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { deriveCards, type Card } from './cards'
-import { chooseNext, createSession, isFinished, lastAnswered, recordAnswer, removeMark, setMark, startCard, toRevisit } from './training'
+import { chooseNext, createSession, isFinished, lastAnswered, recordAnswer, removeMark, setLookedAt, setMark, startCard, toRevisit } from './training'
 import { nodeAt, treeFrom } from '../test/treeHelpers'
 import { setQuestions } from './tree'
 
@@ -173,6 +173,13 @@ describe('marking positions for review', () => {
     s = setMark(s, { cardId: ids[0], nodeId: 'n', note: 'b' })
     expect(s.marks).toEqual([{ cardId: ids[0], nodeId: 'n', note: 'b' }])
     expect(toRevisit(removeMark(s, ids[0]))).toEqual([])
+  })
+
+  it('ticks and unticks positions as looked at', () => {
+    let s = setLookedAt(createSession('f', 'drill', null, ids), ids[0], true)
+    s = setLookedAt(setLookedAt(s, ids[1], true), ids[0], true)
+    expect(s.lookedAt).toEqual([ids[1], ids[0]])
+    expect(setLookedAt(s, ids[1], false).lookedAt).toEqual([ids[0]])
   })
 })
 
