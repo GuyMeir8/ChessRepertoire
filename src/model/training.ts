@@ -44,6 +44,8 @@ export interface TrainingSession {
    * being shown, "right" when the next card is to come.
    */
   current: { cardId: string; nodeId: string; answered?: 'right' | 'wrong' } | null
+  /** The position answered before `current`, so it can still be marked for review. */
+  previous?: { cardId: string; nodeId: string }
   /** Every card is done: the results are shown until the user leaves them. */
   finished?: boolean
   /** This round asks only mistakes (and marked positions) of the round before it. */
@@ -197,7 +199,13 @@ export function chooseNext(session: TrainingSession, ctx: NextContext, afterNode
 
 /** Mark a card as being asked now. */
 export function startCard(session: TrainingSession, next: NextCard): TrainingSession {
-  return { ...session, current: { cardId: next.cardId, nodeId: next.nodeId } }
+  return { ...session, previous: lastAnswered(session), current: { cardId: next.cardId, nodeId: next.nodeId } }
+}
+
+/** The last position that got an answer (it may be the current one). */
+export function lastAnswered(session: TrainingSession): { cardId: string; nodeId: string } | undefined {
+  const { current, previous } = session
+  return current?.answered ? { cardId: current.cardId, nodeId: current.nodeId } : previous
 }
 
 /**

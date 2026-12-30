@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { deriveCards, type Card } from './cards'
-import { chooseNext, createSession, isFinished, recordAnswer, removeMark, setMark, startCard, toRevisit } from './training'
+import { chooseNext, createSession, isFinished, lastAnswered, recordAnswer, removeMark, setMark, startCard, toRevisit } from './training'
 import { nodeAt, treeFrom } from '../test/treeHelpers'
 import { setQuestions } from './tree'
 
@@ -181,6 +181,19 @@ describe('startCard', () => {
     const s = createSession('f', 'review', null, ids)
     const next = chooseNext(s, { tree, cards: cardMap, order: 'random' })!
     expect(startCard(s, next).current).toEqual({ cardId: next.cardId, nodeId: next.nodeId })
+  })
+
+  it('remembers the position answered before, so it can still be marked', () => {
+    let s = startCard(createSession('f', 'review', null, ids), { cardId: ids[0], nodeId: 'n0', followed: false })
+    expect(lastAnswered(s)).toBeUndefined()
+    s = recordAnswer(s, ids[0], true)
+    expect(lastAnswered(s)).toEqual({ cardId: ids[0], nodeId: 'n0' })
+    s = startCard(s, { cardId: ids[1], nodeId: 'n1', followed: true })
+    expect(s.previous).toEqual({ cardId: ids[0], nodeId: 'n0' })
+    // Shown again without an answer (after a pause): still the same one.
+    s = startCard(s, { cardId: ids[1], nodeId: 'n1', followed: false })
+    expect(s.previous).toEqual({ cardId: ids[0], nodeId: 'n0' })
+    expect(lastAnswered(s)).toEqual({ cardId: ids[0], nodeId: 'n0' })
   })
 })
 

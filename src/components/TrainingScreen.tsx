@@ -6,7 +6,7 @@ import { checkAnswer, checkQuestion, deriveCards, questionAnswerText, sideToMove
 import { loadSettings, type AppSettings } from '../model/settings'
 import { clearActiveSession, loadActiveSession, saveActiveSession, startRedo, startReviewChain, startTraining } from '../model/sessionStore'
 import { dueSoon, gradeCard } from '../model/srs'
-import { chooseNext, recordAnswer, removeMark, setMark, startCard, toRevisit, type Mark, type NextCard, type TrainingSession } from '../model/training'
+import { chooseNext, lastAnswered, recordAnswer, removeMark, setMark, startCard, toRevisit, type Mark, type NextCard, type TrainingSession } from '../model/training'
 import { pathTo, type MoveNode, type MoveTree } from '../model/tree'
 
 interface Props {
@@ -288,9 +288,8 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     else continueTraining()
   }
 
-  /** "Mark for review": open the dialog with the note for the current position. */
-  function openMark() {
-    const at = sessionRef.current?.current
+  /** "Mark for review": open the dialog with the note for this position. */
+  function openMark(at: { cardId: string; nodeId: string } | null | undefined) {
     if (!at) return
     markingRef.current = true
     setMarking(sessionRef.current?.marks?.find((m) => m.cardId === at.cardId) ?? { cardId: at.cardId, nodeId: at.nodeId, note: '' })
@@ -300,7 +299,11 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
   async function closeMark(change?: (s: TrainingSession) => TrainingSession) {
     setMarking(null)
     markingRef.current = false
-    if (change && sessionRef.current) await persist(change(sessionRef.current))
+    if (change && sessionRef.current) {
+      // Time on the results screen is not training time.
+      if (sessionRef.current.finished) lastTick.current = Date.now()
+      await persist(change(sessionRef.current))
+    }
     if (heldRef.current) {
       heldRef.current = false
       continueTraining()
@@ -441,6 +444,25 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     if (sessionRef.current && file) await finish(sessionRef.current, file)
   }
 
+  function isMarkedCard(cardId: string | undefined): boolean {
+    return !!session?.marks?.some((m) => m.cardId === cardId)
+  }
+
+  /** The right answer to a card, in words. */
+  function answerText(card: Card): string {
+    if (card.kind === 'question') return questionAnswerText(card.question)
+    return card.mainMoves.map((u) => sanFor(file!.tree, card, u)).join(' / ')
+  }
+
+  /** An answered position in words: the moves to it and its answer. */
+  function describe(at: { cardId: string; nodeId: string }): string | undefined {
+    const card = cardMap.get(at.cardId)
+    const node = file?.tree.nodes[at.nodeId]
+    if (!card || !file || !node) return undefined
+    const where = node.ply > 0 ? lineText(file.tree, at.nodeId) : 'Start position'
+    return `${where} → ${answerText(card)}`
+  }
+
   // ---- Render ----
 
   if (phase === 'error') {
@@ -452,6 +474,19 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     )
   }
   if (!file || !session || !settings) return null
+
+  /** The dialog for the position being marked, if open. */
+  const markDialog = marking && (
+    <MarkDialog
+      mark={marking}
+      // Not for the position being asked: that would show its answer.
+      position={marking.cardId === session.current?.cardId && !session.finished ? undefined : describe(marking)}
+      marked={isMarkedCard(marking.cardId)}
+      onSave={(note) => closeMark((s) => setMark(s, { ...marking, note }))}
+      onRemove={() => closeMark((s) => removeMark(s, marking.cardId))}
+      onClose={() => closeMark()}
+    />
+  )
 
   const modeLabel = (session.mode === 'review' ? 'Review' : 'Drill') + (session.redo ? ' redo' : '')
 
@@ -465,6 +500,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     const mistakes = revisit.filter((r) => r.mistake)
     const markedOnly = revisit.length - mistakes.length
     const listTitle = !revisit.some((r) => r.mark) ? 'Mistakes' : mistakes.length ? 'Mistakes and marked positions' : 'Marked positions'
+    const last = lastAnswered(session)
     const accuracy = asked ? Math.round((100 * firstTryCorrect) / asked) : 0
     return (
       <main className="file-list-screen summary">
@@ -505,10 +541,6 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
             <ul className="failure-list">
               {revisit.map(({ card, mistake, mark }) => {
                 const nodeId = mark && file.tree.nodes[mark.nodeId] ? mark.nodeId : card.nodeIds[0]
-                const answer =
-                  card.kind === 'move'
-                    ? card.mainMoves.map((u) => sanFor(file.tree, card, u)).join(' / ')
-                    : questionAnswerText(card.question)
                 return (
                   <li key={card.cardId}>
                     <button onClick={() => onOpenPosition(file.fileId, nodeId, 'Back to the results', mark?.note)}>
@@ -521,13 +553,18 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
                         {card.kind === 'question' && <span className="failure-question">{card.question.prompt}</span>}
                         {mark?.note && <span className="failure-note">“{mark.note}”</span>}
                       </span>
-                      <span className="failure-answer">→ {answer}</span>
+                      <span className="failure-answer">→ {answerText(card)}</span>
                     </button>
                   </li>
                 )
               })}
             </ul>
           </>
+        )}
+        {last && cardMap.has(last.cardId) && !isMarkedCard(last.cardId) && (
+          <button onClick={() => openMark(last)} title="Add the last position you answered to the list, with an optional note">
+            ⚑ Mark last position
+          </button>
         )}
         {restartError && <p className="notice">{restartError}</p>}
         <div className="dialog-buttons">
@@ -559,6 +596,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
             </button>
           )}
         </div>
+        {markDialog}
       </main>
     )
   }
@@ -571,7 +609,8 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
   const boardShapes = squareQuestion ? picked.map((sq) => `B${sq}`) : shapes
   const orientation = file.color === 'both' ? sideToMove(node?.fen ?? fen) : file.color
   const remaining = session.queue.length
-  const isMarked = !!session.marks?.some((m) => m.cardId === session.current?.cardId)
+  const isMarked = isMarkedCard(session.current?.cardId)
+  const previous = session.previous && cardMap.has(session.previous.cardId) ? session.previous : undefined
 
   return (
     <div className="editor training">
@@ -637,10 +676,18 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
             <button
               className={isMarked ? 'selected' : ''}
               disabled={phase === 'replay'}
-              onClick={openMark}
+              onClick={() => openMark(session.current)}
               title="Look at this position again at the end, whether you get it right or not"
             >
               {isMarked ? '⚑ Marked for review' : '⚑ Mark for review'}
+            </button>
+            <button
+              className={isMarkedCard(previous?.cardId) ? 'selected' : ''}
+              disabled={!previous}
+              onClick={() => openMark(previous)}
+              title="Mark the position you answered before this one"
+            >
+              {isMarkedCard(previous?.cardId) ? '⚑ Previous marked' : '⚑ Mark previous'}
             </button>
             <button onClick={pauseAndOpen} title="Open this position in the editor; you can come back to where you were">
               Pause & open position
@@ -653,15 +700,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
           </p>
         </section>
       </main>
-      {marking && (
-        <MarkDialog
-          mark={marking}
-          marked={isMarked}
-          onSave={(note) => closeMark((s) => setMark(s, { ...marking, note }))}
-          onRemove={() => closeMark((s) => removeMark(s, marking.cardId))}
-          onClose={() => closeMark()}
-        />
-      )}
+      {markDialog}
     </div>
   )
 }
@@ -669,12 +708,15 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
 /** Mark a position for review, with an optional note. */
 function MarkDialog({
   mark,
+  position,
   marked,
   onSave,
   onRemove,
   onClose,
 }: {
   mark: Mark
+  /** Which position this is, when it is not the one on the board. */
+  position?: string
   /** Already marked: the note can be changed or the mark removed. */
   marked: boolean
   onSave: (note: string) => void
@@ -685,6 +727,7 @@ function MarkDialog({
   return (
     // A tap outside the dialog must not throw away what was typed.
     <Dialog title="Mark for review" onClose={() => note === mark.note && onClose()}>
+      {position && <p className="hint small">{position}</p>}
       <label className="field">
         Note (optional)
         <textarea
