@@ -900,10 +900,15 @@ button,
   white-space: pre-wrap;
 }
 
-/* Amber for this position, purple for the one before; filled once marked. */
+/* Outline amber for this position, purple for the one before; filled once marked.
+   The text stays white: coloured text was hard to read on the dark background. */
+.training-actions .mark-current,
+.training-actions .mark-previous {
+  color: white;
+}
+
 .training-actions .mark-current {
   border-color: #ffd166;
-  color: #ffd166;
 }
 
 .training-actions .mark-current.selected {
@@ -911,13 +916,11 @@ button,
 }
 
 .training-actions .mark-previous {
-  border-color: #dcc6ff;
-  color: #dcc6ff;
+  border-color: #b388ff;
 }
 
 .training-actions .mark-previous.selected {
   background: #6443a0;
-  color: #f6f0ff;
 }
 
 /* Nothing answered yet: still readable. */
