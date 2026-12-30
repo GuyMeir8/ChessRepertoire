@@ -57,6 +57,15 @@ function sanFor(tree: MoveTree, card: MoveCard, uci: string): string {
   return childFor(tree, card, card.nodeIds[0], uci)?.san ?? uci
 }
 
+/** The answer drawn on the board: main moves (or squares) green, other accepted moves blue. */
+function answerShapes(card: Card): string[] {
+  if (card.kind === 'question') return card.question.kind === 'squares' ? card.question.squares.map((sq) => `G${sq}`) : []
+  return [
+    ...card.mainMoves.map((u) => `G${u.slice(0, 2)}${u.slice(2, 4)}`),
+    ...card.acceptedMoves.filter((u) => !card.mainMoves.includes(u)).map((u) => `B${u.slice(0, 2)}${u.slice(2, 4)}`),
+  ]
+}
+
 /** "1. e4 e5 2. Nf3" for the moves leading to a node. */
 export function lineText(tree: MoveTree, nodeId: string): string {
   const parts: string[] = []
@@ -145,15 +154,12 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
   /** Show that the answer was wrong, and what is right. A move is then played by the user. */
   const showMistake = useCallback((card: Card, f: RepertoireFile, node: MoveNode) => {
     if (card.kind === 'question') {
-      if (card.question.kind === 'squares') setShapes(card.question.squares.map((sq) => `G${sq}`))
+      setShapes(answerShapes(card))
       setFeedback({ kind: 'wrong', text: `Not quite. Answer: ${questionAnswerText(card.question)}` })
       setPhase('answered')
       return
     }
-    setShapes([
-      ...card.mainMoves.map((u) => `G${u.slice(0, 2)}${u.slice(2, 4)}`),
-      ...card.acceptedMoves.filter((u) => !card.mainMoves.includes(u)).map((u) => `B${u.slice(0, 2)}${u.slice(2, 4)}`),
-    ])
+    setShapes(answerShapes(card))
     const main = card.mainMoves.map((u) => sanFor(f.tree, card, u)).join(' or ')
     const child = childFor(f.tree, card, node.id, card.mainMoves[0])
     setFeedback({ kind: 'wrong', text: `Not your repertoire move. Play ${main}.`, comment: child?.comment })
@@ -460,13 +466,20 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     return card.mainMoves.map((u) => sanFor(file!.tree, card, u)).join(' / ')
   }
 
-  /** An answered position in words: the moves to it and its answer. */
-  function describe(at: { cardId: string; nodeId: string }): string | undefined {
+  /** An answered position for the mark dialog: the moves to it, the board and its answer. */
+  function describe(at: { cardId: string; nodeId: string }): MarkedPosition | undefined {
     const card = cardMap.get(at.cardId)
     const node = file?.tree.nodes[at.nodeId]
     if (!card || !file || !node) return undefined
     const where = node.ply > 0 ? lineText(file.tree, at.nodeId) : 'Start position'
-    return `${where} → ${answerText(card)}`
+    return {
+      text: `${where} → ${answerText(card)}`,
+      question: card.kind === 'question' ? card.question.prompt : undefined,
+      fen: node.fen,
+      lastMove: node.uci || undefined,
+      orientation: file.color === 'both' ? sideToMove(node.fen) : file.color,
+      shapes: answerShapes(card),
+    }
   }
 
   /** The session waits for a tap on Continue (a comment, an alternative or a wrong answer to read). */
@@ -785,6 +798,17 @@ function LineMoves({ tree, line, at, onGoTo }: { tree: MoveTree; line: string[];
   )
 }
 
+interface MarkedPosition {
+  text: string
+  /** The question asked there, if it was one. */
+  question?: string
+  fen: string
+  lastMove?: string
+  orientation: 'white' | 'black'
+  /** Drawings that show the answer. */
+  shapes: string[]
+}
+
 /** Mark a position for review, with an optional note. */
 function MarkDialog({
   mark,
@@ -796,7 +820,7 @@ function MarkDialog({
 }: {
   mark: Mark
   /** Which position this is, when it is not the one on the board. */
-  position?: string
+  position?: MarkedPosition
   /** Already marked: the note can be changed or the mark removed. */
   marked: boolean
   onSave: (note: string) => void
@@ -807,13 +831,29 @@ function MarkDialog({
   return (
     // A tap outside the dialog must not throw away what was typed.
     <Dialog title="Mark for review" onClose={() => note === mark.note && onClose()}>
-      {position && <p className="hint small">{position}</p>}
+      {position && (
+        <>
+          <div className="mark-board">
+            <Board
+              fen={position.fen}
+              orientation={position.orientation}
+              lastMove={position.lastMove}
+              onMove={() => {}}
+              shapes={position.shapes}
+              interactive={false}
+            />
+          </div>
+          {position.question && <p className="mark-position">{position.question}</p>}
+          <p className="hint small mark-position">{position.text}</p>
+        </>
+      )}
       <label className="field">
         Note (optional)
         <textarea
           className="question-prompt"
           rows={4}
-          autoFocus
+          // With a board to look at, the phone's keyboard must not cover it at once.
+          autoFocus={!position}
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder="What was unclear? What were you thinking?"

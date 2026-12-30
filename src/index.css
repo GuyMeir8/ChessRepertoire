@@ -928,6 +928,16 @@ button,
   background: #6443a0;
 }
 
+/* The previous position in the mark dialog; leaves room for the note and buttons. */
+.mark-board {
+  width: min(100%, 42svh);
+  margin: 0 auto;
+}
+
+.dialog .mark-position {
+  margin: 0.5rem 0 0.8rem;
+}
+
 /* Nothing answered yet: still readable. */
 .training-actions .mark-previous:disabled {
   opacity: 0.7;
