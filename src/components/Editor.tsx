@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Board, { type PlayedMove } from './Board'
 import AnnotationPanel from './AnnotationPanel'
 import QuestionDialog from './QuestionDialog'
@@ -19,10 +19,13 @@ import {
   addMove,
   deleteSubtree,
   isMainChild,
+  lineThrough,
   makeMainLine,
   markPathSaved,
   moveColor,
+  nextOnLine,
   pathTo,
+  rememberPath,
   savedPart,
   setAlsoAcceptable,
   setRetired,
@@ -35,6 +38,7 @@ import {
   type MoveNode,
   type MoveTree,
   type Question,
+  type Taken,
   type Tombstone,
 } from '../model/tree'
 
@@ -183,6 +187,20 @@ function EditorLoaded({
 
   const current = tree.nodes[currentId]
 
+  // The line on screen: the moves to here, then on along the way last taken
+  // (so stepping back and forward again stays on the same branch).
+  const [taken, setTaken] = useState<Taken>({})
+  useEffect(() => setTaken((t) => rememberPath(tree, t, currentId)), [tree, currentId])
+  const line = useMemo(() => lineThrough(tree, taken, currentId), [tree, taken, currentId])
+  /** Every line as an outline, instead of only the current one. */
+  const [showAll, setShowAll] = useState(false)
+
+  function toggleShowAll() {
+    // Back to one line: the page gets short again, so return to the board.
+    if (showAll) window.scrollTo(0, 0)
+    setShowAll(!showAll)
+  }
+
   /** Is this a move by the side the repertoire is for? */
   const isRepertoireMove = useCallback(
     (node: MoveNode) => file.color === 'both' || moveColor(node) === file.color,
@@ -298,18 +316,14 @@ function EditorLoaded({
   }, [tree])
 
   const goForward = useCallback(() => {
-    setCurrentId((id) => tree.nodes[id].children[0] ?? id)
-  }, [tree])
+    setCurrentId((id) => nextOnLine(tree, taken, id) ?? id)
+  }, [tree, taken])
 
   const goStart = useCallback(() => setCurrentId(tree.rootId), [tree])
 
   const goEnd = useCallback(() => {
-    setCurrentId((id) => {
-      let n = tree.nodes[id]
-      while (n.children.length > 0) n = tree.nodes[n.children[0]]
-      return n.id
-    })
-  }, [tree])
+    setCurrentId((id) => lineThrough(tree, taken, id).at(-1)!)
+  }, [tree, taken])
 
   // Keyboard: left/right step through moves, up/down jump to start/end.
   useEffect(() => {
@@ -360,7 +374,7 @@ function EditorLoaded({
           </button>
         </div>
       )}
-      <main className="app">
+      <main className={showAll ? 'app show-all' : 'app'}>
         <section className="board-column">
           <Board
             fen={current.fen}
@@ -381,16 +395,22 @@ function EditorLoaded({
           </div>
         </section>
         <section className="side-panel">
-          <MoveTreeView tree={tree} currentId={currentId} onSelect={setCurrentId} onMenu={openMoveMenu} />
-          {current.explored ? (
+          {tree.nodes[tree.rootId].children.length > 0 && (
+            <div className="moves-header">
+              <span className="hint small">Hold a move<span className="wide-only"> (or right-click it)</span> for options.</span>
+              <button onClick={toggleShowAll} aria-pressed={showAll}>
+                {showAll ? 'Hide all lines' : 'Show all lines'}
+              </button>
+            </div>
+          )}
+          <MoveTreeView tree={tree} currentId={currentId} line={line} showAll={showAll} onSelect={setCurrentId} onMenu={openMoveMenu} />
+          {current.explored && (
             <div className="move-actions">
               <span className="hint small">Grey italic moves are not saved.</span>
               <button className="primary" onClick={doSaveLine} title="Save this move and the unsaved moves leading to it">
                 Save line
               </button>
             </div>
-          ) : (
-            tree.nodes[tree.rootId].children.length > 0 && <p className="hint small tree-hint">Hold a move (or right-click it) for options.</p>
           )}
           <div className="analysis-block">
             <div className="analysis-toggles">

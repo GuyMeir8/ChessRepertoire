@@ -170,6 +170,32 @@ export function pathTo(tree: MoveTree, nodeId: string): string[] {
   return path
 }
 
+/** For each position left behind, the move last taken from it. */
+export type Taken = Record<string, string>
+
+/** Remember the way to `nodeId`. Returns the same object if nothing changed. */
+export function rememberPath(tree: MoveTree, taken: Taken, nodeId: string): Taken {
+  const path = pathTo(tree, nodeId)
+  const isNew = path.some((id, i) => i > 0 && taken[path[i - 1]] !== id)
+  if (!isNew) return taken
+  const next = { ...taken }
+  for (let i = 1; i < path.length; i++) next[path[i - 1]] = path[i]
+  return next
+}
+
+/** The move that continues the line from here: the one last taken, else the main move. */
+export function nextOnLine(tree: MoveTree, taken: Taken, nodeId: string): string | undefined {
+  const { children } = tree.nodes[nodeId]
+  return children.includes(taken[nodeId]) ? taken[nodeId] : children[0]
+}
+
+/** The one line through `nodeId`, from the start position to its end. */
+export function lineThrough(tree: MoveTree, taken: Taken, nodeId: string): string[] {
+  const line = pathTo(tree, nodeId)
+  for (let id = nextOnLine(tree, taken, nodeId); id; id = nextOnLine(tree, taken, id)) line.push(id)
+  return line
+}
+
 /**
  * Position key: FEN without the move counters, so transpositions that reach
  * the same position share one key.

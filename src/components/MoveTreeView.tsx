@@ -1,9 +1,13 @@
-import { Fragment, useMemo, useRef, type PointerEvent, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useRef, type PointerEvent, type ReactNode } from 'react'
 import { retiredIds, type MoveNode, type MoveTree } from '../model/tree'
 
 interface Props {
   tree: MoveTree
   currentId: string
+  /** The line being looked at: node ids from the start position to its end. */
+  line: string[]
+  /** Show every line, as an indented outline, instead of only `line`. */
+  showAll: boolean
   onSelect: (nodeId: string) => void
   /** Tap-and-hold or right-click on a move: open its options. */
   onMenu?: (nodeId: string) => void
@@ -23,12 +27,17 @@ function spaced(items: ReactNode[]): ReactNode[] {
 }
 
 /**
- * Shows the tree as text: main line inline, sidelines in parentheses.
- *   1. e4 e5 (1... c5 2. Nf3) 2. Nf3 Nc6
- * Explored (unsaved) moves are shown in grey italics; also-acceptable
+ * Shows the moves in one of two ways:
+ * - only the current line, with "+1" where other moves branch off and buttons
+ *   for the next move. It scrolls inside its own box, so what is below it
+ *   (engine, explorer) stays in place however long the line is;
+ * - every line, as an outline: each sideline on its own indented row under the
+ *   move it is an alternative to.
+ * Only the current move's comment is written out; other moves with a comment
+ * get a "C" mark. Explored (unsaved) moves are shown in grey italics; also-acceptable
  * alternatives get a ✓.
  */
-export default function MoveTreeView({ tree, currentId, onSelect, onMenu }: Props) {
+export default function MoveTreeView({ tree, currentId, line, showAll, onSelect, onMenu }: Props) {
   const retired = useMemo(() => retiredIds(tree), [tree])
   // Tap-and-hold: a timer started on press, cancelled by release or by
   // moving the finger (scrolling).
@@ -92,14 +101,19 @@ export default function MoveTreeView({ tree, currentId, onSelect, onMenu }: Prop
             Q
           </span>
         ) : null}
+        {node.comment && node.id !== currentId && (
+          <span className="question-mark comment-mark" title={node.comment}>
+            C
+          </span>
+        )}
       </span>
     )
   }
 
-  /** A move followed by its comment, if any. */
+  /** A move, followed by its comment if it is the current move. */
   function renderMoveWithComment(node: MoveNode, forceNumber: boolean, isMain: boolean): ReactNode[] {
     const out = [renderMove(node, forceNumber, isMain)]
-    if (node.comment) {
+    if (node.comment && node.id === currentId) {
       out.push(
         <span key={'c' + node.id} className="comment" {...pressProps(node.id)}>
           {node.comment}
@@ -109,11 +123,37 @@ export default function MoveTreeView({ tree, currentId, onSelect, onMenu }: Prop
     return out
   }
 
-  /**
-   * The continuation below `parent`: its main child, then each sideline
-   * in parentheses, then the rest of the main line.
-   */
-  function renderLine(parent: MoveNode, forceNumber: boolean): ReactNode[] {
+  /** Only the current line, marking where other moves branch off. */
+  function renderLine(): ReactNode[] {
+    const out: ReactNode[] = []
+    let needNumber = true
+    for (const id of line.slice(1)) {
+      const node = tree.nodes[id]
+      const siblings = tree.nodes[node.parentId!].children
+      const others = siblings.filter((s) => s !== id).map((s) => moveLabel(tree.nodes[s], true))
+      const [move, ...comment] = renderMoveWithComment(node, needNumber, siblings[0] === id)
+      out.push(move)
+      if (others.length) {
+        out.push(
+          <button
+            key={'b' + id}
+            className="branch-mark"
+            title={`Also here: ${others.join(', ')}`}
+            aria-label={`Go to the branch: ${others.join(', ')}`}
+            onClick={() => onSelect(node.parentId!)}
+          >
+            +{others.length}
+          </button>,
+        )
+      }
+      out.push(...comment)
+      needNumber = others.length > 0 || comment.length > 0
+    }
+    return out
+  }
+
+  /** Everything after `parent`: its main line, with each sideline on an indented row of its own. */
+  function renderOutline(parent: MoveNode, forceNumber: boolean): ReactNode[] {
     const out: ReactNode[] = []
     let node = parent
     let needNumber = forceNumber
@@ -124,26 +164,81 @@ export default function MoveTreeView({ tree, currentId, onSelect, onMenu }: Prop
       for (const sideId of sideIds) {
         const side = tree.nodes[sideId]
         out.push(
-          <span key={'v' + sideId} className="variation">
-            ({spaced([...renderMoveWithComment(side, true, false), ...renderLine(side, false)])})
-          </span>,
+          <div key={'v' + sideId} className="outline-branch">
+            {spaced([...renderMoveWithComment(side, true, false), ...renderOutline(side, !!side.comment && sideId === currentId)])}
+          </div>,
         )
       }
       // After a sideline or comment, Black's next move needs its number again ("2... Nc6").
-      needNumber = sideIds.length > 0 || !!main.comment
+      needNumber = sideIds.length > 0 || (!!main.comment && mainId === currentId)
       node = main
     }
     return out
   }
 
+  // Keep the current move in view.
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const move = el.querySelector<HTMLElement>('.move.current')
+    if (showAll) {
+      // The page scrolls. Not on a phone, where that would move the board away.
+      if (window.matchMedia('(min-width: 801px)').matches) move?.scrollIntoView({ block: 'nearest' })
+      return
+    }
+    if (!move) {
+      el.scrollTop = 0
+      return
+    }
+    // Only the box scrolls: leave one row above the move, for context.
+    const top = move.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
+    const row = move.offsetHeight
+    if (top - row < el.scrollTop || top + 2 * row > el.scrollTop + el.clientHeight) el.scrollTop = top - 1.5 * row
+  }, [currentId, line, showAll])
+
   const root = tree.nodes[tree.rootId]
-  return (
-    <div className="move-tree">
-      {root.comment && <div className="comment root-comment">{root.comment}</div>}
-      {root.children.length === 0 ? (
+  if (root.children.length === 0) {
+    return (
+      <div className="move-tree">
+        {root.comment && <div className="comment root-comment">{root.comment}</div>}
         <span className="hint">Make a move on the board to start.</span>
-      ) : (
-        spaced(renderLine(root, true))
+      </div>
+    )
+  }
+  const nextIds = tree.nodes[currentId].children
+  const nextOnThisLine = line[line.indexOf(currentId) + 1]
+  return (
+    <div className={showAll ? 'move-tree' : 'move-tree one-line'}>
+      <div className="moves" ref={box}>
+        {root.comment &&
+          (currentId === root.id ? (
+            <div className="comment root-comment">{root.comment}</div>
+          ) : (
+            <span className="move" onClick={() => onSelect(root.id)}>
+              Start
+              <span className="question-mark comment-mark" title={root.comment}>
+                C
+              </span>
+            </span>
+          ))}
+        {spaced(showAll ? renderOutline(root, true) : renderLine())}
+      </div>
+      {!showAll && (
+        <div className="next-moves">
+          <span className="hint small">{nextIds.length === 0 ? 'End of this line' : nextIds.length > 1 ? 'Choose:' : 'Next:'}</span>
+          {nextIds.map((id) => {
+            const classes = ['next-move']
+            if (nextIds.length > 1 && id === nextOnThisLine) classes.push('on-line')
+            if (retired.has(id)) classes.push('retired')
+            if (tree.nodes[id].explored) classes.push('explored')
+            return (
+              <button key={id} className={classes.join(' ')} {...pressProps(id)}>
+                {moveLabel(tree.nodes[id], true)}
+              </button>
+            )
+          })}
+        </div>
       )}
     </div>
   )
