@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, type PointerEvent, type ReactNode } from 'react'
-import { branchPoints, retiredIds, type MoveNode, type MoveTree } from '../model/tree'
+import { branchPoints, isMainChild, retiredIds, type MoveNode, type MoveTree } from '../model/tree'
 
 interface Props {
   tree: MoveTree
@@ -131,32 +131,38 @@ export default function MoveTreeView({ tree, currentId, line, showAll, onSelect,
     return out
   }
 
+  /**
+   * "+1" after the position `line[i]`: other moves are possible there besides
+   * the next one on the line. On that position the buttons below offer them.
+   */
+  function renderBranchMark(i: number): ReactNode[] {
+    const id = line[i]
+    const others = tree.nodes[id].children.filter((c) => c !== line[i + 1]).map((c) => moveLabel(tree.nodes[c], true))
+    if (!others.length) return []
+    return [
+      <button
+        key={'b' + id}
+        className="branch-mark"
+        title={`Other moves here: ${others.join(', ')}`}
+        aria-label={`Go to the branch: ${others.join(', ')}`}
+        onClick={() => onSelect(id)}
+      >
+        +{others.length}
+      </button>,
+    ]
+  }
+
   /** Only the current line, marking where other moves branch off. */
   function renderLine(): ReactNode[] {
-    const out: ReactNode[] = []
+    const out: ReactNode[] = renderBranchMark(0)
     let needNumber = true
-    for (const id of line.slice(1)) {
-      const node = tree.nodes[id]
-      const siblings = tree.nodes[node.parentId!].children
-      const others = siblings.filter((s) => s !== id).map((s) => moveLabel(tree.nodes[s], true))
-      const [move, ...comment] = renderMoveWithComment(node, needNumber, siblings[0] === id)
-      out.push(move)
-      if (others.length) {
-        out.push(
-          <button
-            key={'b' + id}
-            className="branch-mark"
-            title={`Also here: ${others.join(', ')}`}
-            aria-label={`Go to the branch: ${others.join(', ')}`}
-            onClick={() => onSelect(node.parentId!)}
-          >
-            +{others.length}
-          </button>,
-        )
-      }
-      out.push(...comment)
-      needNumber = others.length > 0 || comment.length > 0
-    }
+    line.forEach((id, i) => {
+      if (i === 0) return
+      const [move, ...comment] = renderMoveWithComment(tree.nodes[id], needNumber, isMainChild(tree, id))
+      const mark = renderBranchMark(i)
+      out.push(move, ...mark, ...comment)
+      needNumber = mark.length > 0 || comment.length > 0
+    })
     return out
   }
 
