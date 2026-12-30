@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createFile, db, getFile, saveTree } from './db'
 import { loadActiveSession, startRedo, startTraining } from './sessionStore'
-import { recordAnswer, setMark, type TrainingSession } from './training'
+import { markFor, recordAnswer, setMark, toRevisit, type TrainingSession } from './training'
 import { deriveCards } from './cards'
 import { nodeAt, treeFrom } from '../test/treeHelpers'
 import { deleteSubtree } from './tree'
@@ -54,10 +54,35 @@ describe('startRedo', () => {
     expect(mistakes.ok && mistakes.session).toMatchObject({ queue: [missed], marks: done.marks })
     const all = await startRedo(done, 'all')
     if (!all.ok) throw new Error(all.reason)
-    expect(all.session).toMatchObject({ queue: [missed, marked], marks: done.marks, ungraded: [marked] })
+    expect(all.session).toMatchObject({ queue: [missed, marked], marks: [], earlierMarks: done.marks, ungraded: [marked] })
     // Missed in the redo: still not graded in the redo after that.
     const again = await startRedo(recordAnswer(all.session, marked, false))
     expect(again.ok && again.session).toMatchObject({ queue: [marked], ungraded: [marked] })
+  })
+
+  it('shows only what was marked again after redoing marked positions', async () => {
+    let done = await round('drill', [])
+    done = setMark(done, { cardId: ids[0], nodeId: 'a', note: 'why?' })
+    done = setMark(done, { cardId: ids[1], nodeId: 'b', note: '' })
+    done = setMark(done, { cardId: ids[2], nodeId: 'c', note: '' })
+    const redo = await startRedo(done, 'all')
+    if (!redo.ok) throw new Error(redo.reason)
+    // The old note is offered when marking again.
+    const again = markFor(redo.session, { cardId: ids[0], nodeId: 'a' })
+    expect(again.note).toBe('why?')
+    let s = setMark(recordAnswer(redo.session, ids[0], true), again)
+    s = recordAnswer(s, ids[1], true)
+    // Ended before the third was asked: it is still to be looked at.
+    expect(toRevisit(s).map((r) => r.cardId)).toEqual([ids[0], ids[2]])
+    expect(toRevisit(recordAnswer(s, ids[2], true)).map((r) => r.cardId)).toEqual([ids[0]])
+  })
+
+  it('starts Drill again unmarked too', async () => {
+    const done = setMark(await round('drill', []), { cardId: ids[0], nodeId: 'a', note: '' })
+    const next = await startTraining(fileId, 'drill', null, 20, [], done)
+    if (!next.ok) throw new Error(next.reason)
+    expect(next.session.marks).toEqual([])
+    expect(toRevisit(ids.reduce((s, id) => recordAnswer(s, id, true), next.session))).toEqual([])
   })
 
   it('leaves out positions deleted since', async () => {

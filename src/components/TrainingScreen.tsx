@@ -6,7 +6,7 @@ import { checkAnswer, checkQuestion, deriveCards, questionAnswerText, sideToMove
 import { loadSettings, type AppSettings } from '../model/settings'
 import { clearActiveSession, loadActiveSession, saveActiveSession, startRedo, startReviewChain, startTraining } from '../model/sessionStore'
 import { dueSoon, gradeCard } from '../model/srs'
-import { chooseNext, lastAnswered, recordAnswer, removeMark, setLookedAt, setMark, startCard, toRevisit, type Mark, type NextCard, type TrainingSession } from '../model/training'
+import { chooseNext, lastAnswered, markFor, recordAnswer, removeMark, setLookedAt, setMark, startCard, toRevisit, type Mark, type NextCard, type TrainingSession } from '../model/training'
 import { pathTo, type MoveNode, type MoveTree } from '../model/tree'
 
 interface Props {
@@ -301,9 +301,9 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
 
   /** "Mark for review": open the dialog with the note for this position. */
   function openMark(at: { cardId: string; nodeId: string } | null | undefined) {
-    if (!at) return
+    if (!at || !sessionRef.current) return
     markingRef.current = true
-    setMarking(sessionRef.current?.marks?.find((m) => m.cardId === at.cardId) ?? { cardId: at.cardId, nodeId: at.nodeId, note: '' })
+    setMarking(markFor(sessionRef.current, at))
   }
 
   /** Close the dialog, saving what `change` makes of the session. */
@@ -428,7 +428,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
   /** Start the same Drill (same repertoire and positions) again. */
   async function drillAgain() {
     if (!session || !settings) return
-    const result = await startTraining(session.fileId, 'drill', session.scopeNodeId, settings.newPerDay, [], session.marks)
+    const result = await startTraining(session.fileId, 'drill', session.scopeNodeId, settings.newPerDay, [], session)
     if (result.ok) onRestart()
     else setRestartError(result.reason)
   }

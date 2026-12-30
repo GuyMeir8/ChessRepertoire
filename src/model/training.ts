@@ -52,6 +52,12 @@ export interface TrainingSession {
   redo?: boolean
   /** Positions marked for review, in the order they were marked. */
   marks?: Mark[]
+  /**
+   * Marks from the round before, on positions this round asks again. They no
+   * longer count once the position is answered (it is marked anew if it is
+   * still unclear); until then they keep the note at hand.
+   */
+  earlierMarks?: Mark[]
   /** Items of the results list ticked as looked at (cardIds). Not carried into a new round. */
   lookedAt?: string[]
   /**
@@ -246,6 +252,31 @@ export function setLookedAt(session: TrainingSession, cardId: string, looked: bo
   return { ...session, lookedAt: looked ? [...others, cardId] : others }
 }
 
+/** The marks that count: this round's, and earlier ones on positions it did not get to. */
+function currentMarks(session: TrainingSession): Mark[] {
+  const marks = session.marks ?? []
+  const open = (session.earlierMarks ?? []).filter((e) => session.queue.includes(e.cardId) && !marks.some((m) => m.cardId === e.cardId))
+  return [...marks, ...open]
+}
+
+/**
+ * Take the marks of a finished round into a new one. Positions asked again
+ * start unmarked, so the new results show only what was marked again; marks on
+ * positions that are not asked stay.
+ */
+export function carryMarks(finished: TrainingSession, next: TrainingSession): TrainingSession {
+  const marks = currentMarks(finished)
+  const asked = new Set(next.queue)
+  return { ...next, marks: marks.filter((m) => !asked.has(m.cardId)), earlierMarks: marks.filter((m) => asked.has(m.cardId)) }
+}
+
+/** What the mark dialog starts from: the mark, or the note of the round before. */
+export function markFor(session: TrainingSession, at: { cardId: string; nodeId: string }): Mark {
+  const same = (m: Mark) => m.cardId === at.cardId
+  const note = session.earlierMarks?.find(same)?.note ?? ''
+  return session.marks?.find(same) ?? { cardId: at.cardId, nodeId: at.nodeId, note }
+}
+
 export interface RevisitItem {
   cardId: string
   mistake: boolean
@@ -254,7 +285,7 @@ export interface RevisitItem {
 
 /** What to look at after a round: the mistakes, then what was only marked. */
 export function toRevisit(session: TrainingSession): RevisitItem[] {
-  const marks = session.marks ?? []
+  const marks = currentMarks(session)
   const { failed } = session.stats
   return [
     ...failed.map((cardId) => ({ cardId, mistake: true, mark: marks.find((m) => m.cardId === cardId) })),

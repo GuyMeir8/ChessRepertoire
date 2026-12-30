@@ -4,7 +4,7 @@
 import { deleteSetting, getFile, getSetting, putSetting } from './db'
 import { deriveCards } from './cards'
 import { reviewQueue } from './srs'
-import { createSession, toRevisit, type Mark, type TrainingMode, type TrainingSession } from './training'
+import { carryMarks, createSession, toRevisit, type TrainingMode, type TrainingSession } from './training'
 
 const KEY = 'activeSession'
 
@@ -24,7 +24,8 @@ export type StartResult = { ok: true; session: TrainingSession } | { ok: false; 
 
 /**
  * Start Review or Drill on a file (optionally only below `scopeNodeId`).
- * Replaces any unfinished session.
+ * Replaces any unfinished session. `finished`: the round this one repeats
+ * ("Drill again"), whose marks it takes over (carryMarks).
  */
 export async function startTraining(
   fileId: string,
@@ -32,7 +33,7 @@ export async function startTraining(
   scopeNodeId: string | null,
   newPerDay: number,
   nextFiles: string[] = [],
-  marks: Mark[] = [],
+  finished?: TrainingSession,
 ): Promise<StartResult> {
   const file = await getFile(fileId)
   if (!file) return { ok: false, reason: 'This repertoire no longer exists.' }
@@ -47,9 +48,9 @@ export async function startTraining(
   } else {
     queue = cards.map((c) => c.cardId)
   }
-  const session = createSession(fileId, mode, scopeNodeId, queue)
+  let session = createSession(fileId, mode, scopeNodeId, queue)
   if (nextFiles.length) session.nextFiles = nextFiles
-  if (marks.length) session.marks = marks
+  if (finished) session = carryMarks(finished, session)
   await saveActiveSession(session)
   return { ok: true, session }
 }
@@ -70,7 +71,7 @@ export async function startReviewChain(fileIds: string[], newPerDay: number): Pr
  * A new round with only the cards answered wrong in the finished one
  * ('mistakes'), or those and the marked ones ('all'). After a Review the
  * mistakes are graded again, so a position now answered right is not due again
- * straight away. Marks and their notes are kept.
+ * straight away. Positions asked again start unmarked (carryMarks).
  */
 export async function startRedo(finished: TrainingSession, what: 'mistakes' | 'all' = 'mistakes'): Promise<StartResult> {
   const file = await getFile(finished.fileId)
@@ -81,9 +82,8 @@ export async function startRedo(finished: TrainingSession, what: 'mistakes' | 'a
   const items = toRevisit(finished).filter((i) => known.has(i.cardId) && (what === 'all' || i.mistake))
   const queue = items.map((i) => i.cardId)
   if (queue.length === 0) return { ok: false, reason: 'These positions are no longer in the repertoire.' }
-  const session: TrainingSession = { ...createSession(file.fileId, finished.mode, scope, queue), redo: true }
+  const session: TrainingSession = { ...carryMarks(finished, createSession(file.fileId, finished.mode, scope, queue)), redo: true }
   if (finished.nextFiles?.length) session.nextFiles = finished.nextFiles
-  if (finished.marks?.length) session.marks = finished.marks
   const ungraded = items.filter((i) => !i.mistake || finished.ungraded?.includes(i.cardId)).map((i) => i.cardId)
   if (ungraded.length) session.ungraded = ungraded
   await saveActiveSession(session)
