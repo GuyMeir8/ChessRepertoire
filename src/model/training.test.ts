@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { deriveCards, type Card } from './cards'
-import { chooseNext, createSession, isFinished, recordAnswer, startCard } from './training'
+import { chooseNext, createSession, isFinished, recordAnswer, removeMark, setMark, startCard, toRevisit } from './training'
 import { nodeAt, treeFrom } from '../test/treeHelpers'
 import { setQuestions } from './tree'
 
@@ -150,6 +150,29 @@ describe('recordAnswer', () => {
     expect(s.current).toEqual({ cardId: ids[0], nodeId: 'n0', answered: 'wrong' })
     s = startCard(s, { cardId: ids[1], nodeId: 'n1', followed: true })
     expect(s.current).toEqual({ cardId: ids[1], nodeId: 'n1' })
+  })
+})
+
+describe('marking positions for review', () => {
+  it('lists mistakes and marked positions together, saying which is which', () => {
+    let s = createSession('f', 'review', null, ids)
+    s = setMark(s, { cardId: ids[1], nodeId: 'n1', note: '' })
+    s = setMark(s, { cardId: ids[2], nodeId: 'n2', note: 'why not d4?' })
+    s = recordAnswer(s, ids[0], false)
+    s = recordAnswer(s, ids[1], false)
+    s = recordAnswer(s, ids[2], true)
+    expect(toRevisit(s)).toEqual([
+      { cardId: ids[0], mistake: true, mark: undefined },
+      { cardId: ids[1], mistake: true, mark: { cardId: ids[1], nodeId: 'n1', note: '' } },
+      { cardId: ids[2], mistake: false, mark: { cardId: ids[2], nodeId: 'n2', note: 'why not d4?' } },
+    ])
+  })
+
+  it('changes the note of a marked position, and removes the mark', () => {
+    let s = setMark(createSession('f', 'drill', null, ids), { cardId: ids[0], nodeId: 'n', note: 'a' })
+    s = setMark(s, { cardId: ids[0], nodeId: 'n', note: 'b' })
+    expect(s.marks).toEqual([{ cardId: ids[0], nodeId: 'n', note: 'b' }])
+    expect(toRevisit(removeMark(s, ids[0]))).toEqual([])
   })
 })
 

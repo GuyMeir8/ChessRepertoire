@@ -17,6 +17,15 @@ export interface SessionStats {
   failed: string[]
 }
 
+/** A position the user marked during training, to look at afterwards. */
+export interface Mark {
+  cardId: string
+  /** Where it was marked (a card can be reached by several move orders). */
+  nodeId: string
+  /** What the user was thinking; may be empty. */
+  note: string
+}
+
 export interface TrainingSession {
   id: string
   fileId: string
@@ -37,8 +46,15 @@ export interface TrainingSession {
   current: { cardId: string; nodeId: string; answered?: 'right' | 'wrong' } | null
   /** Every card is done: the results are shown until the user leaves them. */
   finished?: boolean
-  /** This round asks only the mistakes of the round before it. */
+  /** This round asks only mistakes (and marked positions) of the round before it. */
   redo?: boolean
+  /** Positions marked for review, in the order they were marked. */
+  marks?: Mark[]
+  /**
+   * Redo after a Review: cards that were right in that Review and are only
+   * asked again because they were marked. Their schedule is left alone.
+   */
+  ungraded?: string[]
   /** "Review all": repertoires still to review after this one, in order. */
   nextFiles?: string[]
 }
@@ -201,6 +217,33 @@ export function recordAnswer(session: TrainingSession, cardId: string, correct: 
     queue: session.queue.filter((id) => id !== cardId),
     current: session.current && { ...session.current, answered: correct ? 'right' : 'wrong' },
   }
+}
+
+/** Mark a position for review, or change the note of one already marked. */
+export function setMark(session: TrainingSession, mark: Mark): TrainingSession {
+  const marks = session.marks ?? []
+  const known = marks.some((m) => m.cardId === mark.cardId)
+  return { ...session, marks: known ? marks.map((m) => (m.cardId === mark.cardId ? mark : m)) : [...marks, mark] }
+}
+
+export function removeMark(session: TrainingSession, cardId: string): TrainingSession {
+  return { ...session, marks: (session.marks ?? []).filter((m) => m.cardId !== cardId) }
+}
+
+export interface RevisitItem {
+  cardId: string
+  mistake: boolean
+  mark?: Mark
+}
+
+/** What to look at after a round: the mistakes, then what was only marked. */
+export function toRevisit(session: TrainingSession): RevisitItem[] {
+  const marks = session.marks ?? []
+  const { failed } = session.stats
+  return [
+    ...failed.map((cardId) => ({ cardId, mistake: true, mark: marks.find((m) => m.cardId === cardId) })),
+    ...marks.filter((m) => !failed.includes(m.cardId)).map((mark) => ({ cardId: mark.cardId, mistake: false, mark })),
+  ]
 }
 
 /** A round ends when every card has been answered once. */

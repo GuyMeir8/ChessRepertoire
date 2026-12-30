@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Board, { type PlayedMove } from './Board'
+import Dialog from './Dialog'
 import { getFile, type RepertoireFile } from '../model/db'
 import { checkAnswer, checkQuestion, deriveCards, questionAnswerText, sideToMove, type Card, type MoveCard, type QuestionCard } from '../model/cards'
 import { loadSettings, type AppSettings } from '../model/settings'
 import { clearActiveSession, loadActiveSession, saveActiveSession, startRedo, startReviewChain, startTraining } from '../model/sessionStore'
 import { dueSoon, gradeCard } from '../model/srs'
-import { chooseNext, recordAnswer, startCard, type NextCard, type TrainingSession } from '../model/training'
+import { chooseNext, recordAnswer, removeMark, setMark, startCard, toRevisit, type Mark, type NextCard, type TrainingSession } from '../model/training'
 import { pathTo, type MoveNode, type MoveTree } from '../model/tree'
 
 interface Props {
@@ -13,9 +14,9 @@ interface Props {
   onExit: () => void
   /**
    * Open the editor at a position. The session stays saved; `backLabel` is for
-   * the button that returns to it.
+   * the button that returns to it, `note` what the user wrote when marking it.
    */
-  onOpenPosition: (fileId: string, nodeId: string, backLabel: string) => void
+  onOpenPosition: (fileId: string, nodeId: string, backLabel: string, note?: string) => void
   /** A new session has been started from the summary: show it. */
   onRestart: () => void
 }
@@ -35,6 +36,11 @@ const AUTO_CONTINUE_MS = 650
 const MAX_IDLE_MS = 5 * 60 * 1000
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Does this answer count for the review schedule? */
+function isGraded(s: TrainingSession, cardId: string): boolean {
+  return s.mode === 'review' && !s.ungraded?.includes(cardId)
+}
 
 /** Find the tree node for playing `uci` in this card's position (any transposition). */
 function childFor(tree: MoveTree, card: MoveCard, preferNodeId: string, uci: string): MoveNode | undefined {
@@ -85,12 +91,18 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
   /** Current answer to a question: option indexes or squares. */
   const [picked, setPicked] = useState<(number | string)[]>([])
   const [restartError, setRestartError] = useState('')
+  /** The position being marked for review (its dialog is open). */
+  const [marking, setMarking] = useState<Mark | null>(null)
 
   // Values the async flow needs without waiting for a re-render.
   const sessionRef = useRef<TrainingSession | null>(null)
   const failedThisCard = useRef(false)
   /** Node reached by the accepted move, for following the line. */
   const answeredNodeRef = useRef<string | null>(null)
+  /** While the mark dialog is open the session does not move on by itself. */
+  const markingRef = useRef(false)
+  /** The session was about to move on when the mark dialog was open. */
+  const heldRef = useRef(false)
   const lastTick = useRef(Date.now())
   /** Bumped on unmount/restart so stale replays stop. */
   const runId = useRef(0)
@@ -267,6 +279,34 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     await present(next, file, s, settings, from)
   }, [file, settings, cardMap, finish, present])
 
+  /** Move on by itself after a moment, unless something else happened meanwhile. */
+  async function autoContinue(ms: number) {
+    const myRun = runId.current
+    await sleep(ms)
+    if (runId.current !== myRun) return
+    if (markingRef.current) heldRef.current = true
+    else continueTraining()
+  }
+
+  /** "Mark for review": open the dialog with the note for the current position. */
+  function openMark() {
+    const at = sessionRef.current?.current
+    if (!at) return
+    markingRef.current = true
+    setMarking(sessionRef.current?.marks?.find((m) => m.cardId === at.cardId) ?? { cardId: at.cardId, nodeId: at.nodeId, note: '' })
+  }
+
+  /** Close the dialog, saving what `change` makes of the session. */
+  async function closeMark(change?: (s: TrainingSession) => TrainingSession) {
+    setMarking(null)
+    markingRef.current = false
+    if (change && sessionRef.current) await persist(change(sessionRef.current))
+    if (heldRef.current) {
+      heldRef.current = false
+      continueTraining()
+    }
+  }
+
   async function handleMove(move: PlayedMove) {
     const s = sessionRef.current
     if (!s?.current || !file) return
@@ -279,7 +319,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
       if (!failedThisCard.current) {
         failedThisCard.current = true
         await persist(recordAnswer(s, card.cardId, false))
-        if (s.mode === 'review') await gradeCard(file.fileId, card.cardId, false)
+        if (isGraded(s, card.cardId)) await gradeCard(file.fileId, card.cardId, false)
       }
       // Put the piece back and show the repertoire move(s).
       setFen(node.fen)
@@ -302,7 +342,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
       setFeedback({ kind: 'retry-ok', text: 'That’s it.', comment: child?.comment })
     } else {
       await persist(recordAnswer(s, card.cardId, true))
-      if (s.mode === 'review') await gradeCard(file.fileId, card.cardId, true)
+      if (isGraded(s, card.cardId)) await gradeCard(file.fileId, card.cardId, true)
       if (result === 'alternative') {
         const main = card.mainMoves.map((u) => sanFor(file.tree, card, u)).join(' or ')
         setFeedback({ kind: 'alternative', text: `Accepted. Your main move here is ${main}.`, comment: child?.comment })
@@ -314,9 +354,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     // Pause for comments and alternatives so they can be read; otherwise move on.
     setPhase('correct')
     if (!child?.comment && (result !== 'alternative' || failedThisCard.current)) {
-      const myRun = runId.current
-      await sleep(AUTO_CONTINUE_MS)
-      if (runId.current === myRun) continueTraining()
+      await autoContinue(AUTO_CONTINUE_MS)
     }
   }
 
@@ -328,7 +366,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     const correct = checkQuestion(q, answer)
     setPicked(answer)
     await persist(recordAnswer(s, card.cardId, correct))
-    if (s.mode === 'review') await gradeCard(file.fileId, card.cardId, correct)
+    if (isGraded(s, card.cardId)) await gradeCard(file.fileId, card.cardId, correct)
     // The line goes on from the position the question was about.
     answeredNodeRef.current = s.current.nodeId
     if (!correct) showMistake(card, file, file.tree.nodes[s.current.nodeId])
@@ -339,9 +377,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     if (correct) {
       setFeedback({ kind: 'correct', text: 'Correct' })
       setPhase('correct')
-      const myRun = runId.current
-      await sleep(AUTO_CONTINUE_MS * 2)
-      if (runId.current === myRun) continueTraining()
+      await autoContinue(AUTO_CONTINUE_MS * 2)
     }
   }
 
@@ -363,15 +399,15 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
   /** Start the same Drill (same repertoire and positions) again. */
   async function drillAgain() {
     if (!session || !settings) return
-    const result = await startTraining(session.fileId, 'drill', session.scopeNodeId, settings.newPerDay)
+    const result = await startTraining(session.fileId, 'drill', session.scopeNodeId, settings.newPerDay, [], session.marks)
     if (result.ok) onRestart()
     else setRestartError(result.reason)
   }
 
-  /** A new round with only this round's mistakes. */
-  async function redoMistakes() {
+  /** A new round with only this round's mistakes, or with the marked positions too. */
+  async function redo(what: 'mistakes' | 'all') {
     if (!session) return
-    const result = await startRedo(session)
+    const result = await startRedo(session, what)
     if (result.ok) onRestart()
     else setRestartError(result.reason)
   }
@@ -396,7 +432,8 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     if (!s?.current) return
     runId.current++
     await persist(s)
-    onOpenPosition(s.fileId, s.current.nodeId, `Back to ${s.mode === 'review' ? 'Review' : 'Drill'}`)
+    const note = s.marks?.find((m) => m.cardId === s.current?.cardId)?.note
+    onOpenPosition(s.fileId, s.current.nodeId, `Back to ${s.mode === 'review' ? 'Review' : 'Drill'}`, note)
   }
 
   async function endSession() {
@@ -416,12 +453,18 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
   }
   if (!file || !session || !settings) return null
 
-  const modeLabel = (session.mode === 'review' ? 'Review' : 'Drill') + (session.redo ? ' mistakes' : '')
+  const modeLabel = (session.mode === 'review' ? 'Review' : 'Drill') + (session.redo ? ' redo' : '')
 
   if (phase === 'summary') {
     const { asked, firstTryCorrect, failed } = session.stats
-    /** Mistakes still in the repertoire (positions may have been edited since). */
-    const mistakes = failed.flatMap((id) => cardMap.get(id) ?? [])
+    /** Mistakes and marked positions still in the repertoire (it may have been edited since). */
+    const revisit = toRevisit(session).flatMap((item) => {
+      const card = cardMap.get(item.cardId)
+      return card ? [{ ...item, card }] : []
+    })
+    const mistakes = revisit.filter((r) => r.mistake)
+    const markedOnly = revisit.length - mistakes.length
+    const listTitle = !revisit.some((r) => r.mark) ? 'Mistakes' : mistakes.length ? 'Mistakes and marked positions' : 'Marked positions'
     const accuracy = asked ? Math.round((100 * firstTryCorrect) / asked) : 0
     return (
       <main className="file-list-screen summary">
@@ -455,22 +498,28 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
             </div>
           )}
         </div>
-        {mistakes.length > 0 && (
+        {revisit.length > 0 && (
           <>
-            <h2 className="section-title">Mistakes</h2>
+            <h2 className="section-title">{listTitle}</h2>
+            <p className="hint small">Tap a position to open it in the editor.</p>
             <ul className="failure-list">
-              {mistakes.map((card) => {
-                const nodeId = card.nodeIds[0]
+              {revisit.map(({ card, mistake, mark }) => {
+                const nodeId = mark && file.tree.nodes[mark.nodeId] ? mark.nodeId : card.nodeIds[0]
                 const answer =
                   card.kind === 'move'
                     ? card.mainMoves.map((u) => sanFor(file.tree, card, u)).join(' / ')
                     : questionAnswerText(card.question)
                 return (
                   <li key={card.cardId}>
-                    <button onClick={() => onOpenPosition(file.fileId, nodeId, 'Back to your mistakes')}>
-                      <span>
+                    <button onClick={() => onOpenPosition(file.fileId, nodeId, 'Back to the results', mark?.note)}>
+                      <span className="failure-main">
+                        <span className="failure-badges">
+                          {mistake && <span className="badge mistake">✗ Mistake</span>}
+                          {mark && <span className="badge marked">⚑ Marked</span>}
+                        </span>
                         {lineText(file.tree, nodeId)}
                         {card.kind === 'question' && <span className="failure-question">{card.question.prompt}</span>}
+                        {mark?.note && <span className="failure-note">“{mark.note}”</span>}
                       </span>
                       <span className="failure-answer">→ {answer}</span>
                     </button>
@@ -483,8 +532,13 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
         {restartError && <p className="notice">{restartError}</p>}
         <div className="dialog-buttons">
           {mistakes.length > 0 && (
-            <button className="primary" onClick={redoMistakes} title="Go through only the positions you got wrong">
+            <button className={markedOnly ? '' : 'primary'} onClick={() => redo('mistakes')} title="Go through only the positions you got wrong">
               Redo mistakes ({mistakes.length})
+            </button>
+          )}
+          {markedOnly > 0 && (
+            <button className="primary" onClick={() => redo('all')} title="Go through every position in the list above">
+              {mistakes.length ? 'Redo all' : 'Redo marked'} ({revisit.length})
             </button>
           )}
           {session.mode === 'drill' && (
@@ -495,12 +549,12 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
           {session.nextFiles?.length ? (
             <>
               <button onClick={done}>Stop here</button>
-              <button className={mistakes.length ? '' : 'primary'} onClick={reviewNext} title="Review all: go on to the next repertoire">
+              <button className={revisit.length ? '' : 'primary'} onClick={reviewNext} title="Review all: go on to the next repertoire">
                 Next repertoire ({session.nextFiles.length} left)
               </button>
             </>
           ) : (
-            <button className={mistakes.length ? '' : 'primary'} onClick={done}>
+            <button className={revisit.length ? '' : 'primary'} onClick={done}>
               Done
             </button>
           )}
@@ -517,6 +571,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
   const boardShapes = squareQuestion ? picked.map((sq) => `B${sq}`) : shapes
   const orientation = file.color === 'both' ? sideToMove(node?.fen ?? fen) : file.color
   const remaining = session.queue.length
+  const isMarked = !!session.marks?.some((m) => m.cardId === session.current?.cardId)
 
   return (
     <div className="editor training">
@@ -579,6 +634,14 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
             )}
           </div>
           <div className="training-actions">
+            <button
+              className={isMarked ? 'selected' : ''}
+              disabled={phase === 'replay'}
+              onClick={openMark}
+              title="Look at this position again at the end, whether you get it right or not"
+            >
+              {isMarked ? '⚑ Marked for review' : '⚑ Mark for review'}
+            </button>
             <button onClick={pauseAndOpen} title="Open this position in the editor; you can come back to where you were">
               Pause & open position
             </button>
@@ -590,7 +653,62 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
           </p>
         </section>
       </main>
+      {marking && (
+        <MarkDialog
+          mark={marking}
+          marked={isMarked}
+          onSave={(note) => closeMark((s) => setMark(s, { ...marking, note }))}
+          onRemove={() => closeMark((s) => removeMark(s, marking.cardId))}
+          onClose={() => closeMark()}
+        />
+      )}
     </div>
+  )
+}
+
+/** Mark a position for review, with an optional note. */
+function MarkDialog({
+  mark,
+  marked,
+  onSave,
+  onRemove,
+  onClose,
+}: {
+  mark: Mark
+  /** Already marked: the note can be changed or the mark removed. */
+  marked: boolean
+  onSave: (note: string) => void
+  onRemove: () => void
+  onClose: () => void
+}) {
+  const [note, setNote] = useState(mark.note)
+  return (
+    // A tap outside the dialog must not throw away what was typed.
+    <Dialog title="Mark for review" onClose={() => note === mark.note && onClose()}>
+      <label className="field">
+        Note (optional)
+        <textarea
+          className="question-prompt"
+          rows={4}
+          autoFocus
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="What was unclear? What were you thinking?"
+        />
+      </label>
+      <p className="hint small">You will find this position, with your note, in the results at the end.</p>
+      <div className="dialog-buttons">
+        {marked && (
+          <button className="danger push-left" onClick={onRemove}>
+            Remove mark
+          </button>
+        )}
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" onClick={() => onSave(note.trim())}>
+          {marked ? 'Save' : 'Mark'}
+        </button>
+      </div>
+    </Dialog>
   )
 }
 

@@ -4,7 +4,7 @@
 import { deleteSetting, getFile, getSetting, putSetting } from './db'
 import { deriveCards } from './cards'
 import { reviewQueue } from './srs'
-import { createSession, type TrainingMode, type TrainingSession } from './training'
+import { createSession, toRevisit, type Mark, type TrainingMode, type TrainingSession } from './training'
 
 const KEY = 'activeSession'
 
@@ -32,6 +32,7 @@ export async function startTraining(
   scopeNodeId: string | null,
   newPerDay: number,
   nextFiles: string[] = [],
+  marks: Mark[] = [],
 ): Promise<StartResult> {
   const file = await getFile(fileId)
   if (!file) return { ok: false, reason: 'This repertoire no longer exists.' }
@@ -48,6 +49,7 @@ export async function startTraining(
   }
   const session = createSession(fileId, mode, scopeNodeId, queue)
   if (nextFiles.length) session.nextFiles = nextFiles
+  if (marks.length) session.marks = marks
   await saveActiveSession(session)
   return { ok: true, session }
 }
@@ -65,20 +67,25 @@ export async function startReviewChain(fileIds: string[], newPerDay: number): Pr
 }
 
 /**
- * "Redo mistakes": a new round with only the cards answered wrong in the
- * finished one. After a Review the answers are graded again, so a position
- * now answered right is not due again straight away.
+ * A new round with only the cards answered wrong in the finished one
+ * ('mistakes'), or those and the marked ones ('all'). After a Review the
+ * mistakes are graded again, so a position now answered right is not due again
+ * straight away. Marks and their notes are kept.
  */
-export async function startRedo(finished: TrainingSession): Promise<StartResult> {
+export async function startRedo(finished: TrainingSession, what: 'mistakes' | 'all' = 'mistakes'): Promise<StartResult> {
   const file = await getFile(finished.fileId)
   if (!file) return { ok: false, reason: 'This repertoire no longer exists.' }
   const scope = finished.scopeNodeId && file.tree.nodes[finished.scopeNodeId] ? finished.scopeNodeId : null
   const known = new Set(deriveCards(file.fileId, file.tree, file.color, scope).map((c) => c.cardId))
   // Positions may have been removed from the repertoire since.
-  const queue = finished.stats.failed.filter((id) => known.has(id))
+  const items = toRevisit(finished).filter((i) => known.has(i.cardId) && (what === 'all' || i.mistake))
+  const queue = items.map((i) => i.cardId)
   if (queue.length === 0) return { ok: false, reason: 'These positions are no longer in the repertoire.' }
   const session: TrainingSession = { ...createSession(file.fileId, finished.mode, scope, queue), redo: true }
   if (finished.nextFiles?.length) session.nextFiles = finished.nextFiles
+  if (finished.marks?.length) session.marks = finished.marks
+  const ungraded = items.filter((i) => !i.mistake || finished.ungraded?.includes(i.cardId)).map((i) => i.cardId)
+  if (ungraded.length) session.ungraded = ungraded
   await saveActiveSession(session)
   return { ok: true, session }
 }

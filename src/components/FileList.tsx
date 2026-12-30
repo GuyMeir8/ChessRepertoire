@@ -22,7 +22,7 @@ import { exportBackup, exportFolderBackup, exportFolderPgn, exportPgnFile } from
 import { exportVerb } from '../platform/files'
 import { loadSettings } from '../model/settings'
 import { loadActiveSession, reviewCount, clearActiveSession, startReviewChain } from '../model/sessionStore'
-import type { TrainingMode, TrainingSession } from '../model/training'
+import { toRevisit, type TrainingMode, type TrainingSession } from '../model/training'
 import {
   createFile,
   deleteFile,
@@ -115,9 +115,9 @@ export default function FileList({ onOpen, onTrain, onSettings, incoming, onInco
     // The folder that was open may have been deleted (e.g. on import).
     if (folderId && !allFolders.some((f) => f.folderId === folderId)) openFolder(null)
     setFiles(list)
-    // Results with nothing left to redo need no reminder.
+    // Results with nothing to look at need no reminder.
     const active = await loadActiveSession()
-    setPaused(active?.finished && active.stats.failed.length === 0 ? null : active)
+    setPaused(active?.finished && toRevisit(active).length === 0 ? null : active)
     const { newPerDay } = await loadSettings()
     const counts: Record<string, number> = {}
     for (const f of list) counts[f.fileId] = await reviewCount(f.fileId, newPerDay)
@@ -216,7 +216,7 @@ export default function FileList({ onOpen, onTrain, onSettings, incoming, onInco
             {paused.finished ? 'Finished' : 'Unfinished'} {paused.mode === 'review' ? 'Review' : 'Drill'}:{' '}
             {files.find((f) => f.fileId === paused.fileId)?.name ?? 'repertoire'} ·{' '}
             {paused.finished
-              ? `${paused.stats.failed.length} ${paused.stats.failed.length === 1 ? 'mistake' : 'mistakes'}`
+              ? `${toRevisit(paused).length} to look at`
               : `${paused.queue.length} left`}
           </span>
           <span className="header-buttons">
@@ -229,7 +229,7 @@ export default function FileList({ onOpen, onTrain, onSettings, incoming, onInco
               Discard
             </button>
             <button className="primary" onClick={onTrain}>
-              {paused.finished ? 'See mistakes' : 'Resume'}
+              {paused.finished ? 'See results' : 'Resume'}
             </button>
           </span>
         </div>

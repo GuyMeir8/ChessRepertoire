@@ -46,6 +46,8 @@ interface Props {
   initialNodeId?: string
   /** Opened from a training session: the text of the button that returns to it. */
   backLabel?: string
+  /** The note written when this position was marked for review. */
+  note?: string
   onBack: () => void
   /** Go to the training screen (a session was started, or is waiting). */
   onTrain: () => void
@@ -83,7 +85,7 @@ function moveTitle(node: MoveNode): string {
   return node.ply % 2 === 1 ? `${n}. ${node.san}` : `${n}... ${node.san}`
 }
 
-export default function Editor({ fileId, initialNodeId, backLabel, onBack, onTrain, onOpenFile }: Props) {
+export default function Editor({ fileId, initialNodeId, backLabel, note, onBack, onTrain, onOpenFile }: Props) {
   const [file, setFile] = useState<RepertoireFile | null | undefined>(undefined)
 
   useEffect(() => {
@@ -100,13 +102,14 @@ export default function Editor({ fileId, initialNodeId, backLabel, onBack, onTra
       </main>
     )
   }
-  return <EditorLoaded file={file} initialNodeId={initialNodeId} backLabel={backLabel} onBack={onBack} onTrain={onTrain} onOpenFile={onOpenFile} />
+  return <EditorLoaded file={file} initialNodeId={initialNodeId} backLabel={backLabel} note={note} onBack={onBack} onTrain={onTrain} onOpenFile={onOpenFile} />
 }
 
 function EditorLoaded({
   file,
   initialNodeId,
   backLabel,
+  note,
   onBack,
   onTrain,
   onOpenFile,
@@ -114,6 +117,7 @@ function EditorLoaded({
   file: RepertoireFile
   initialNodeId?: string
   backLabel?: string
+  note?: string
   onBack: () => void
   onTrain: () => void
   onOpenFile: (fileId: string) => void
@@ -350,7 +354,7 @@ function EditorLoaded({
       </header>
       {backLabel && (
         <div className="back-to-training">
-          <span>Your place is kept while you edit.</span>
+          <span className="back-note">{note ? `Your note: ${note}` : 'Your place is kept while you edit.'}</span>
           <button className="primary" onClick={onTrain}>
             {backLabel}
           </button>
