@@ -170,14 +170,17 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
   const present = useCallback(
     async (next: NextCard, f: RepertoireFile, s: TrainingSession, st: AppSettings, fromNodeId?: string, missed?: Card) => {
       const myRun = ++runId.current
-      await persist(missed ? s : startCard(s, next))
       failedThisCard.current = !!missed
       answeredNodeRef.current = missed?.kind === 'question' ? next.nodeId : null
+      // Leave the last card's result before switching to the new card: a new
+      // question shown in that state would have its answer marked.
+      setPhase('replay')
       setFeedback(null)
       setShapes([])
       setPicked([])
       setViewId(null)
       setShownCount((c) => c + 1)
+      await persist(missed ? s : startCard(s, next))
 
       const path = pathTo(f.tree, next.nodeId)
       let replay: string[]
@@ -194,7 +197,6 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
         replay = path.slice(start + 1)
         if (replay.length) await sleep(REPLAY_STEP_MS)
       }
-      setPhase('replay')
       for (const id of replay) {
         if (runId.current !== myRun) return
         const n = f.tree.nodes[id]
@@ -648,7 +650,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
 
   const node = session.current ? file.tree.nodes[session.current.nodeId] : null
   const currentCard = session.current ? cardMap.get(session.current.cardId) : undefined
-  const question = currentCard?.kind === 'question' && phase !== 'replay' ? currentCard : null
+  const question = currentCard?.kind === 'question' && phase !== 'replay' && phase !== 'loading' ? currentCard : null
   const squareQuestion = question?.question.kind === 'squares' && phase === 'await' ? question : null
   // While answering a square question, the picked squares are circled.
   const boardShapes = viewing ? [] : squareQuestion ? picked.map((sq) => `B${sq}`) : shapes
@@ -725,7 +727,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
               </button>
             )}
             {showContinue && (
-              <button className="primary" onClick={continueTraining}>
+              <button className="primary continue" onClick={continueTraining}>
                 Continue
               </button>
             )}

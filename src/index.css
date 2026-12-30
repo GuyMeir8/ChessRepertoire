@@ -804,6 +804,11 @@ button,
   color: white;
 }
 
+/* Sets it apart from the highlighted move above it, which is the same blue. */
+.training-prompt .continue {
+  border: 2px solid white;
+}
+
 .looking-back {
   border-color: var(--accent);
   font-size: 0.85rem;
