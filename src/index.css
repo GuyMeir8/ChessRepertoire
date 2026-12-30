@@ -787,6 +787,28 @@ button,
   font-size: 0.85rem;
 }
 
+/* The line in training: tap a move to look at that position. */
+.line-moves button {
+  background: none;
+  border: none;
+  padding: 0.25rem 0.3rem;
+  font-size: inherit;
+}
+
+.line-moves button:hover {
+  background: #383a40;
+}
+
+.line-moves button.current {
+  background: var(--accent);
+  color: white;
+}
+
+.looking-back {
+  border-color: var(--accent);
+  font-size: 0.85rem;
+}
+
 /* Session summary */
 .stat-grid {
   display: grid;
@@ -878,9 +900,23 @@ button,
   white-space: pre-wrap;
 }
 
-.training-actions button.selected {
+/* Amber for this position, purple for the one before; filled once marked. */
+.training-actions .mark-current {
   border-color: #ffd166;
   color: #ffd166;
+}
+
+.training-actions .mark-current.selected {
+  background: #4a3a15;
+}
+
+.training-actions .mark-previous {
+  border-color: #c4a1ff;
+  color: #c4a1ff;
+}
+
+.training-actions .mark-previous.selected {
+  background: #3a2a57;
 }
 
 /* Keep a long note from pushing the board off the screen. */

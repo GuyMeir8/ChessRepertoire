@@ -239,6 +239,8 @@ export default function Board({
   useEffect(() => {
     const chess = new Chess(fen)
     const turn: Color = chess.turn() === 'w' ? 'white' : 'black'
+    // A promotion being chosen belongs to the position that was left.
+    setPendingPromotion(null)
     api.current?.set({
       fen,
       orientation,

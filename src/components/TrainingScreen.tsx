@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Board, { type PlayedMove } from './Board'
 import Dialog from './Dialog'
 import { getFile, type RepertoireFile } from '../model/db'
@@ -93,6 +93,8 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
   const [restartError, setRestartError] = useState('')
   /** The position being marked for review (its dialog is open). */
   const [marking, setMarking] = useState<Mark | null>(null)
+  /** An earlier position of the line being looked at; null = the position being asked. */
+  const [viewId, setViewId] = useState<string | null>(null)
 
   // Values the async flow needs without waiting for a re-render.
   const sessionRef = useRef<TrainingSession | null>(null)
@@ -174,6 +176,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
       setFeedback(null)
       setShapes([])
       setPicked([])
+      setViewId(null)
       setShownCount((c) => c + 1)
 
       const path = pathTo(f.tree, next.nodeId)
@@ -368,6 +371,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     const q = card.question
     const correct = checkQuestion(q, answer)
     setPicked(answer)
+    setViewId(null)
     await persist(recordAnswer(s, card.cardId, correct))
     if (isGraded(s, card.cardId)) await gradeCard(file.fileId, card.cardId, correct)
     // The line goes on from the position the question was about.
@@ -462,6 +466,43 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     const where = node.ply > 0 ? lineText(file.tree, at.nodeId) : 'Start position'
     return `${where} → ${answerText(card)}`
   }
+
+  /** The session waits for a tap on Continue (a comment, an alternative or a wrong answer to read). */
+  const showContinue = (phase === 'correct' && !!(feedback?.comment || feedback?.kind === 'alternative')) || phase === 'answered'
+  /**
+   * The moves that can be looked through by hand: up to the position on the
+   * board, never further, as that would show the answer. Empty while the
+   * session moves the pieces itself.
+   */
+  const line = useMemo(() => {
+    const at = session?.current?.nodeId
+    if (!file || !at || !(phase === 'await' || phase === 'wrong' || showContinue)) return []
+    const end = phase === 'correct' ? (answeredNodeRef.current ?? at) : at
+    return file.tree.nodes[end] ? pathTo(file.tree, end) : []
+  }, [file, session, phase, showContinue])
+  const viewAt = viewId && line.includes(viewId) ? line.indexOf(viewId) : line.length - 1
+  const viewing = viewAt < line.length - 1 ? file?.tree.nodes[line[viewAt]] : undefined
+
+  /** Show position `i` of the line; the last one is the position being asked. */
+  const goTo = useCallback(
+    (i: number) => {
+      if (line.length) setViewId(i >= line.length - 1 ? null : line[Math.max(0, i)])
+    },
+    [line],
+  )
+
+  // The arrow keys go through the line too, as in the editor.
+  useEffect(() => {
+    if (marking) return
+    function onKey(e: KeyboardEvent) {
+      const to: Record<string, number> = { ArrowLeft: viewAt - 1, ArrowRight: viewAt + 1, ArrowUp: 0, Home: 0, ArrowDown: Infinity, End: Infinity }
+      if (!line.length || !(e.key in to)) return
+      e.preventDefault()
+      goTo(to[e.key])
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [marking, line, viewAt, goTo])
 
   // ---- Render ----
 
@@ -610,11 +651,12 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
   const question = currentCard?.kind === 'question' && phase !== 'replay' ? currentCard : null
   const squareQuestion = question?.question.kind === 'squares' && phase === 'await' ? question : null
   // While answering a square question, the picked squares are circled.
-  const boardShapes = squareQuestion ? picked.map((sq) => `B${sq}`) : shapes
+  const boardShapes = viewing ? [] : squareQuestion ? picked.map((sq) => `B${sq}`) : shapes
   const orientation = file.color === 'both' ? sideToMove(node?.fen ?? fen) : file.color
   const remaining = session.queue.length
   const isMarked = isMarkedCard(session.current?.cardId)
   const previous = session.previous && cardMap.has(session.previous.cardId) ? session.previous : undefined
+  const lineMoves = line.length > 1 && <LineMoves tree={file.tree} line={line} at={viewAt} onGoTo={goTo} />
 
   return (
     <div className="editor training">
@@ -633,28 +675,34 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
         <section className="board-column">
           {fen && (
             <Board
-              fen={fen}
+              fen={viewing ? viewing.fen : fen}
               orientation={orientation}
-              lastMove={lastMove}
+              lastMove={viewing ? viewing.uci || undefined : lastMove}
               onMove={handleMove}
               shapes={boardShapes}
-              interactive={!question && (phase === 'await' || phase === 'wrong')}
+              interactive={!viewing && !question && (phase === 'await' || phase === 'wrong')}
               resetKey={resetKey}
-              onSquareClick={squareQuestion ? (sq) => pick(squareQuestion, sq) : undefined}
+              onSquareClick={squareQuestion && !viewing ? (sq) => pick(squareQuestion, sq) : undefined}
             />
           )}
+          <div className="controls">
+            <button disabled={viewAt <= 0} onClick={() => goTo(0)} title="Start of the line (Up)">⏮</button>
+            <button disabled={viewAt <= 0} onClick={() => goTo(viewAt - 1)} title="Back (Left)">◀</button>
+            <button disabled={!viewing} onClick={() => goTo(viewAt + 1)} title="Forward (Right)">▶</button>
+            <button disabled={!viewing} onClick={() => goTo(Infinity)} title="Back to the current position (Down)">⏭</button>
+          </div>
         </section>
         <section className="side-panel">
           <div className={'training-prompt' + (feedback ? ' ' + feedback.kind : '')}>
             {phase === 'replay' && <span className="hint">Watch the moves…</span>}
             {phase === 'await' && !question && (
-              <span>Your move{node && node.ply > 0 ? ` after ${lineText(file.tree, node.id)}` : ''}</span>
+              <span>Your move{lineMoves && <> after {lineMoves}</>}</span>
             )}
             {question && (
               <QuestionPrompt
                 key={shownCount}
                 card={question}
-                context={node && node.ply > 0 ? lineText(file.tree, node.id) : 'Start position'}
+                context={lineMoves || (node && node.ply > 0 ? lineText(file.tree, node.id) : 'Start position')}
                 picked={picked}
                 answering={phase === 'await'}
                 onPick={(v) => pick(question, v)}
@@ -670,7 +718,13 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
                 {feedback.comment && <p className="comment">{feedback.comment}</p>}
               </>
             )}
-            {((phase === 'correct' && (feedback?.comment || feedback?.kind === 'alternative')) || phase === 'answered') && (
+            {feedback && !question && lineMoves}
+            {viewing && (
+              <button className="looking-back" onClick={() => goTo(Infinity)}>
+                Looking back · return to the current position
+              </button>
+            )}
+            {showContinue && (
               <button className="primary" onClick={continueTraining}>
                 Continue
               </button>
@@ -678,7 +732,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
           </div>
           <div className="training-actions">
             <button
-              className={isMarked ? 'selected' : ''}
+              className={isMarked ? 'mark-current selected' : 'mark-current'}
               disabled={phase === 'replay'}
               onClick={() => openMark(session.current)}
               title="Look at this position again at the end, whether you get it right or not"
@@ -686,12 +740,12 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
               {isMarked ? '⚑ Marked for review' : '⚑ Mark for review'}
             </button>
             <button
-              className={isMarkedCard(previous?.cardId) ? 'selected' : ''}
+              className={isMarkedCard(previous?.cardId) ? 'mark-previous selected' : 'mark-previous'}
               disabled={!previous}
               onClick={() => openMark(previous)}
               title="Mark the position you answered before this one"
             >
-              {isMarkedCard(previous?.cardId) ? '⚑ Previous marked' : '⚑ Mark previous'}
+              {isMarkedCard(previous?.cardId) ? '← ⚑ Previous marked' : '← ⚑ Mark previous'}
             </button>
             <button onClick={pauseAndOpen} title="Open this position in the editor; you can come back to where you were">
               Pause & open position
@@ -706,6 +760,26 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
       </main>
       {markDialog}
     </div>
+  )
+}
+
+/** The moves of the line, each one a button that shows the position after it. */
+function LineMoves({ tree, line, at, onGoTo }: { tree: MoveTree; line: string[]; at: number; onGoTo: (i: number) => void }) {
+  return (
+    <span className="line-moves">
+      {line.map((id, i) => {
+        if (i === 0) return null
+        const n = tree.nodes[id]
+        const no = Math.ceil(n.ply / 2)
+        const number = n.ply % 2 === 1 ? `${no}. ` : i === 1 ? `${no}... ` : ''
+        return (
+          <button key={id} className={i === at ? 'current' : ''} onClick={() => onGoTo(i)}>
+            {number}
+            {n.san}
+          </button>
+        )
+      })}
+    </span>
   )
 }
 
@@ -769,7 +843,7 @@ function QuestionPrompt({
   onCheck,
 }: {
   card: QuestionCard
-  context: string
+  context: ReactNode
   picked: (number | string)[]
   answering: boolean
   onPick: (value: number) => void
