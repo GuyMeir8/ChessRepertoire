@@ -911,12 +911,18 @@ button,
 }
 
 .training-actions .mark-previous {
-  border-color: #c4a1ff;
-  color: #c4a1ff;
+  border-color: #dcc6ff;
+  color: #dcc6ff;
 }
 
 .training-actions .mark-previous.selected {
-  background: #3a2a57;
+  background: #6443a0;
+  color: #f6f0ff;
+}
+
+/* Nothing answered yet: still readable. */
+.training-actions .mark-previous:disabled {
+  opacity: 0.7;
 }
 
 /* Keep a long note from pushing the board off the screen. */
