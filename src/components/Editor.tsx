@@ -416,7 +416,15 @@ function EditorLoaded({
               </button>
             </div>
           )}
-          <MoveTreeView tree={tree} currentId={currentId} line={line} showAll={showAll} onSelect={setCurrentId} onMenu={openMoveMenu} />
+          <MoveTreeView
+            tree={tree}
+            currentId={currentId}
+            line={line}
+            showAll={showAll}
+            originId={backLabel ? initialNodeId : undefined}
+            onSelect={setCurrentId}
+            onMenu={openMoveMenu}
+          />
           {current.explored && (
             <div className="move-actions">
               <span className="hint small">Grey italic moves are not saved.</span>

@@ -308,6 +308,30 @@ button:hover {
   color: white;
 }
 
+/* The position opened from training: easy to find again among the other moves. */
+.move.origin,
+.next-move.origin {
+  font-weight: 800;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.move.origin:not(.current) {
+  color: white;
+}
+
+.move.origin.retired,
+.next-move.origin.retired {
+  text-decoration-line: underline line-through;
+}
+
+/* Only the move is underlined, not its Q and C marks. */
+.move.origin .question-mark,
+.move.origin .alt-mark {
+  display: inline-block;
+}
+
 /* Buttons */
 button.primary {
   background: var(--accent);

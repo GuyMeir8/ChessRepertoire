@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, type PointerEvent, type ReactNode } from 'react'
-import { branchPoints, isMainChild, retiredIds, type MoveNode, type MoveTree } from '../model/tree'
+import { branchPoints, isMainChild, pathTo, retiredIds, type MoveNode, type MoveTree } from '../model/tree'
 
 interface Props {
   tree: MoveTree
@@ -8,6 +8,8 @@ interface Props {
   line: string[]
   /** Show every line, as an indented outline, instead of only `line`. */
   showAll: boolean
+  /** The position that was opened from training: its move stands out, to find the way back to it. */
+  originId?: string
   onSelect: (nodeId: string) => void
   /** Tap-and-hold or right-click on a move: open its options. */
   onMenu?: (nodeId: string) => void
@@ -37,10 +39,12 @@ function spaced(items: ReactNode[]): ReactNode[] {
  * get a "C" mark. Explored (unsaved) moves are shown in grey italics; also-acceptable
  * alternatives get a ✓.
  */
-export default function MoveTreeView({ tree, currentId, line, showAll, onSelect, onMenu }: Props) {
+export default function MoveTreeView({ tree, currentId, line, showAll, originId, onSelect, onMenu }: Props) {
   const retired = useMemo(() => retiredIds(tree), [tree])
   /** Where the current line goes into a sideline: outlined. */
   const branched = useMemo(() => new Set(branchPoints(tree, line)), [tree, line])
+  /** The moves leading to the position opened from training. */
+  const toOrigin = useMemo(() => new Set(originId && tree.nodes[originId] ? pathTo(tree, originId) : []), [tree, originId])
   // Tap-and-hold: a timer started on press, cancelled by release or by
   // moving the finger (scrolling).
   const hold = useRef<{ timer: number; x: number; y: number; fired: boolean } | null>(null)
@@ -95,11 +99,13 @@ export default function MoveTreeView({ tree, currentId, line, showAll, onSelect,
     if (retired.has(node.id)) classes.push('retired')
     if (!isMain && node.alsoAcceptable) classes.push('alt')
     if (branched.has(node.id)) classes.push('branched')
+    if (node.id === originId) classes.push('origin')
+    const title = [node.id === originId && 'The position you opened', branched.has(node.id) && 'Here you left the main line'].filter(Boolean).join(' · ')
     return (
       <span
         key={node.id}
         className={classes.join(' ')}
-        title={branched.has(node.id) ? 'Here you left the main line' : undefined}
+        title={title || undefined}
         {...pressProps(node.id)}
       >
         {moveLabel(node, forceNumber)}
@@ -244,6 +250,8 @@ export default function MoveTreeView({ tree, currentId, line, showAll, onSelect,
           {nextIds.map((id) => {
             const classes = ['next-move']
             if (nextIds.length > 1 && id === nextOnThisLine) classes.push('on-line')
+            // At a choice, the move that leads back to the position opened from training.
+            if (id === originId || (nextIds.length > 1 && toOrigin.has(id))) classes.push('origin')
             if (retired.has(id)) classes.push('retired')
             if (tree.nodes[id].explored) classes.push('explored')
             return (
