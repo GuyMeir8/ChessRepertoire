@@ -101,7 +101,7 @@ Devices stay in step through optional cloud sync (§7.4, added 2026-12-19). With
 - Wrong answer: show the correct move as an arrow (main move green, other accepted moves blue), allow retry; card graded as failed. An "also acceptable" move counts as correct, with a note naming the main move.
 - After an answer with a comment, or an accepted alternative, the session pauses on a Continue button; otherwise it moves on automatically.
 - **Pause & open position**: open the editor on the current position (to investigate / annotate). The session is kept, and a bar in the editor ("Back to Review" / "Back to Drill") returns to it: to the same position if it was not answered yet, to the mistake if one was being shown, otherwise to the next card. A mistake opened from the summary has a "Back to the results" bar. (Changed 2026-12-28: this used to end the session.)
-- **Session persistence**: progress auto-saved; resume after app closes. The summary is kept too until Done; if left another way, the repertoire list shows a "See results" bar.
+- **Session persistence**: progress auto-saved; resume after app closes. The summary is kept too, until Done or until another session is started. Its ← button leaves without ending it: the repertoire list then shows a "See results" bar that returns to it (also when there were no mistakes).
 - **End-of-session stats**: cards seen (playing the shown move after a mistake does not count as right), accuracy, failures list (clickable to open position), time spent (idle gaps over 5 minutes not counted), next due count (Review) or rounds completed (Drill).
 
 ### 5.4 Notifications (Android)

@@ -115,9 +115,7 @@ export default function FileList({ onOpen, onTrain, onSettings, incoming, onInco
     // The folder that was open may have been deleted (e.g. on import).
     if (folderId && !allFolders.some((f) => f.folderId === folderId)) openFolder(null)
     setFiles(list)
-    // Results with nothing to look at need no reminder.
-    const active = await loadActiveSession()
-    setPaused(active?.finished && toRevisit(active).length === 0 ? null : active)
+    setPaused(await loadActiveSession())
     const { newPerDay } = await loadSettings()
     const counts: Record<string, number> = {}
     for (const f of list) counts[f.fileId] = await reviewCount(f.fileId, newPerDay)
@@ -216,7 +214,9 @@ export default function FileList({ onOpen, onTrain, onSettings, incoming, onInco
             {paused.finished ? 'Finished' : 'Unfinished'} {paused.mode === 'review' ? 'Review' : 'Drill'}:{' '}
             {files.find((f) => f.fileId === paused.fileId)?.name ?? 'repertoire'} ·{' '}
             {paused.finished
-              ? `${toRevisit(paused).length} to look at`
+              ? toRevisit(paused).length
+                ? `${toRevisit(paused).length} to look at`
+                : 'no mistakes'
               : `${paused.queue.length} left`}
           </span>
           <span className="header-buttons">

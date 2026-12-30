@@ -505,6 +505,10 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     return (
       <main className="file-list-screen summary">
         <header className="screen-header">
+          {/* The results are kept: the repertoire list shows a bar to return to them. */}
+          <button onClick={onExit} title="Back to repertoires (you can return to these results)">
+            ←
+          </button>
           <h1>
             {modeLabel} finished · {file.name}
           </h1>
