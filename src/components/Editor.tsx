@@ -17,6 +17,7 @@ import { getFile, saveTree, type RepertoireFile } from '../model/db'
 import type { Brush } from '../model/shapes'
 import {
   addMove,
+  branchPoints,
   deleteSubtree,
   isMainChild,
   lineThrough,
@@ -192,6 +193,8 @@ function EditorLoaded({
   const [taken, setTaken] = useState<Taken>({})
   useEffect(() => setTaken((t) => rememberPath(tree, t, currentId)), [tree, currentId])
   const line = useMemo(() => lineThrough(tree, taken, currentId), [tree, taken, currentId])
+  /** The last move, up to here, that went into a sideline. */
+  const branchedAt = branchPoints(tree, pathTo(tree, currentId)).at(-1)
   /** Every line as an outline, instead of only the current one. */
   const [showAll, setShowAll] = useState(false)
 
@@ -397,7 +400,17 @@ function EditorLoaded({
         <section className="side-panel">
           {tree.nodes[tree.rootId].children.length > 0 && (
             <div className="moves-header">
-              <span className="hint small">Hold a move<span className="wide-only"> (or right-click it)</span> for options.</span>
+              {branchedAt ? (
+                <button
+                  className="branched-at"
+                  onClick={() => setCurrentId(tree.nodes[branchedAt].parentId!)}
+                  title="Go back to the position where you left the main line"
+                >
+                  ↩ Branched at {moveTitle(tree.nodes[branchedAt])}
+                </button>
+              ) : (
+                <span className="hint small">Hold a move<span className="wide-only"> (or right-click it)</span> for options.</span>
+              )}
               <button onClick={toggleShowAll} aria-pressed={showAll}>
                 {showAll ? 'Hide all lines' : 'Show all lines'}
               </button>

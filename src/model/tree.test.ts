@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addMove, createTree, deleteSubtree, lineThrough, nextOnLine, rememberPath, type MoveTree } from './tree'
+import { addMove, branchPoints, createTree, deleteSubtree, lineThrough, nextOnLine, rememberPath, type MoveTree } from './tree'
 
 /** A -> B, C; B -> D, E; C -> F, G. The names are used as the moves. */
 function sample(): { tree: MoveTree; id: Record<string, string> } {
@@ -35,6 +35,13 @@ describe('the line on screen', () => {
     const { tree, id } = sample()
     const taken = rememberPath(tree, {}, id.G)
     expect(rememberPath(tree, taken, id.C)).toBe(taken)
+  })
+
+  it('knows where a line goes into a sideline', () => {
+    const { tree, id } = sample()
+    expect(branchPoints(tree, [id.A, id.B, id.D])).toEqual([])
+    expect(branchPoints(tree, [id.A, id.B, id.E])).toEqual([id.E])
+    expect(branchPoints(tree, [id.A, id.C, id.G])).toEqual([id.C, id.G])
   })
 
   it('falls back to the main move when the branch was deleted', () => {

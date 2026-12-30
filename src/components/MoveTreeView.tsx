@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, type PointerEvent, type ReactNode } from 'react'
-import { retiredIds, type MoveNode, type MoveTree } from '../model/tree'
+import { branchPoints, retiredIds, type MoveNode, type MoveTree } from '../model/tree'
 
 interface Props {
   tree: MoveTree
@@ -39,6 +39,8 @@ function spaced(items: ReactNode[]): ReactNode[] {
  */
 export default function MoveTreeView({ tree, currentId, line, showAll, onSelect, onMenu }: Props) {
   const retired = useMemo(() => retiredIds(tree), [tree])
+  /** Where the current line goes into a sideline: outlined. */
+  const branched = useMemo(() => new Set(branchPoints(tree, line)), [tree, line])
   // Tap-and-hold: a timer started on press, cancelled by release or by
   // moving the finger (scrolling).
   const hold = useRef<{ timer: number; x: number; y: number; fired: boolean } | null>(null)
@@ -92,8 +94,14 @@ export default function MoveTreeView({ tree, currentId, line, showAll, onSelect,
     if (node.explored) classes.push('explored')
     if (retired.has(node.id)) classes.push('retired')
     if (!isMain && node.alsoAcceptable) classes.push('alt')
+    if (branched.has(node.id)) classes.push('branched')
     return (
-      <span key={node.id} className={classes.join(' ')} {...pressProps(node.id)}>
+      <span
+        key={node.id}
+        className={classes.join(' ')}
+        title={branched.has(node.id) ? 'Here you left the main line' : undefined}
+        {...pressProps(node.id)}
+      >
         {moveLabel(node, forceNumber)}
         {!isMain && node.alsoAcceptable && <span className="alt-mark" title="Also acceptable">✓</span>}
         {node.questions?.length ? (

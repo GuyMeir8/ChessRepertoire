@@ -186,6 +186,18 @@ button:hover {
   vertical-align: 0.1rem;
 }
 
+/* Where the current line goes into a sideline. */
+.move.branched {
+  outline: 2px solid #e0a63a;
+  outline-offset: -1px;
+}
+
+.moves-header .branched-at {
+  flex-shrink: 1;
+  border-color: #e0a63a;
+  color: #f0c674;
+}
+
 .next-moves {
   display: flex;
   flex-wrap: wrap;

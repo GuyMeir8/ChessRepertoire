@@ -280,6 +280,11 @@ export function isMainChild(tree: MoveTree, nodeId: string): boolean {
   return !parentId || tree.nodes[parentId].children[0] === nodeId
 }
 
+/** The moves on a line that leave the main continuation: where it goes into a sideline. */
+export function branchPoints(tree: MoveTree, line: string[]): string[] {
+  return line.filter((id) => !isMainChild(tree, id))
+}
+
 export function setAlsoAcceptable(tree: MoveTree, nodeId: string, value: boolean): MoveTree {
   const { alsoAcceptable: _, ...rest } = tree.nodes[nodeId]
   const node: MoveNode = value ? { ...rest, alsoAcceptable: true } : rest
