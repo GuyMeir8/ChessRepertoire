@@ -388,6 +388,7 @@ function EditorLoaded({
             onShapesChange={canAnnotate ? changeShapes : undefined}
             drawMode={drawMode && canAnnotate}
             brush={brush}
+            resizable
             hints={engineOn && bestMove ? [bestMove] : undefined}
           />
           <div className="controls">

@@ -7,6 +7,7 @@ import { Chess, type Square } from 'chess.js'
 import '@lichess-org/chessground/assets/chessground.base.css'
 import '@lichess-org/chessground/assets/chessground.brown.css'
 import '@lichess-org/chessground/assets/chessground.cburnett.css'
+import BoardResizeHandle from './BoardResizeHandle'
 import { parseShape, toggleShape, type Brush } from '../model/shapes'
 
 type Color = 'white' | 'black'
@@ -40,6 +41,8 @@ interface Props {
   onSquareClick?: (square: string) => void
   /** Hint arrows that are shown but not part of the drawings (e.g. the engine's best move), as UCI. */
   hints?: string[]
+  /** Show the corner grip that changes the board size (the main board, not small ones in dialogs). */
+  resizable?: boolean
 }
 
 const NO_HINTS: string[] = []
@@ -90,6 +93,7 @@ export default function Board({
   resetKey = 0,
   onSquareClick,
   hints = NO_HINTS,
+  resizable = false,
 }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const el = useRef<HTMLDivElement>(null)
@@ -169,6 +173,8 @@ export default function Board({
     }
 
     function onDown(e: PointerEvent) {
+      // The resize grip lies over the corner square: not a tap on that square.
+      if ((e.target as Element).closest('.board-resize')) return
       if (onSquareClickRef.current && e.button === 0 && !drawModeRef.current) {
         const key = keyAt(e)
         if (key) {
@@ -264,6 +270,7 @@ export default function Board({
   return (
     <div ref={wrap} className={'board-wrap' + (drawMode ? ' draw-mode' : '') + (onSquareClick ? ' square-pick' : '')}>
       <div ref={el} className="board" />
+      {resizable && <BoardResizeHandle />}
       {pendingPromotion && (
         <div className="promotion" onClick={() => choosePromotion(null)}>
           {/* "cg-wrap" so chessground's piece images apply to the <piece> elements. */}

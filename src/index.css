@@ -47,8 +47,15 @@ button:hover {
 
 .board-column {
   flex: 0 0 auto;
-  /* Fit the board plus its buttons in the window height. */
-  width: min(calc(100svh - 8.5rem), 60vw);
+  /* Automatic size: fit the board plus its buttons in the window height.
+     --board-size is the size chosen by dragging the corner (boardSize.ts);
+     it may be larger, but never taller than the window or without room for
+     the panel beside it. */
+  width: min(
+    var(--board-size, min(calc(100svh - 8.5rem), 60vw)),
+    calc(100svh - 5rem),
+    max(60vw, calc(100vw - 24rem))
+  );
 }
 
 .side-panel {
@@ -65,7 +72,7 @@ button:hover {
   }
   .board-column {
     /* Full width, but never taller than the screen (leave room for buttons). */
-    width: min(100%, calc(100svh - 7.5rem));
+    width: min(100%, var(--board-size, calc(100svh - 7.5rem)), calc(100svh - 5rem));
     align-self: center;
   }
 }
@@ -91,6 +98,31 @@ button:hover {
 .controls button {
   flex: 1;
   font-size: 1.1rem;
+}
+
+/* The grip that resizes the board. It sits mostly outside the corner, so the
+   corner square can still be tapped; the area that reacts is larger than the
+   drawn stripes. */
+.board-resize {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  z-index: 5;
+  width: 28px;
+  height: 28px;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.board-resize::after {
+  content: '';
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 16px;
+  height: 16px;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  background: repeating-linear-gradient(135deg, white 0 2px, #1e1f22 2px 4px);
 }
 
 /* Promotion picker overlays the board. */

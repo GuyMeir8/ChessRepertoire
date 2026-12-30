@@ -724,6 +724,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
               lastMove={viewing ? viewing.uci || undefined : lastMove}
               onMove={handleMove}
               shapes={boardShapes}
+              resizable
               interactive={!viewing && !question && (phase === 'await' || phase === 'wrong')}
               resetKey={resetKey}
               onSquareClick={squareQuestion && !viewing ? (sq) => pick(squareQuestion, sq) : undefined}
