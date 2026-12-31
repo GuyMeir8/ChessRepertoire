@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, type PointerEvent, type ReactNode } from 'react'
-import { branchPoints, isMainChild, pathTo, retiredIds, type MoveNode, type MoveTree } from '../model/tree'
+import { isMainChild, pathTo, retiredIds, type MoveNode, type MoveTree } from '../model/tree'
 
 interface Props {
   tree: MoveTree
@@ -41,8 +41,6 @@ function spaced(items: ReactNode[]): ReactNode[] {
  */
 export default function MoveTreeView({ tree, currentId, line, showAll, originId, onSelect, onMenu }: Props) {
   const retired = useMemo(() => retiredIds(tree), [tree])
-  /** Where the current line goes into a sideline: outlined. */
-  const branched = useMemo(() => new Set(branchPoints(tree, line)), [tree, line])
   /** The moves leading to the position opened from training. */
   const toOrigin = useMemo(() => new Set(originId && tree.nodes[originId] ? pathTo(tree, originId) : []), [tree, originId])
   // Tap-and-hold: a timer started on press, cancelled by release or by
@@ -98,14 +96,12 @@ export default function MoveTreeView({ tree, currentId, line, showAll, originId,
     if (node.explored) classes.push('explored')
     if (retired.has(node.id)) classes.push('retired')
     if (!isMain && node.alsoAcceptable) classes.push('alt')
-    if (branched.has(node.id)) classes.push('branched')
     if (node.id === originId) classes.push('origin')
-    const title = [node.id === originId && 'The position you opened', branched.has(node.id) && 'Here you left the main line'].filter(Boolean).join(' · ')
     return (
       <span
         key={node.id}
         className={classes.join(' ')}
-        title={title || undefined}
+        title={node.id === originId ? 'The position you opened' : undefined}
         {...pressProps(node.id)}
       >
         {moveLabel(node, forceNumber)}

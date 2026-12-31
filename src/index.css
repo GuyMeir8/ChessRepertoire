@@ -218,12 +218,7 @@ button:hover {
   vertical-align: 0.1rem;
 }
 
-/* Where the current line goes into a sideline. */
-.move.branched {
-  outline: 2px solid #e0a63a;
-  outline-offset: -1px;
-}
-
+/* The button that goes back to where the current line left the main line. */
 .moves-header .branched-at {
   flex-shrink: 1;
   border-color: #e0a63a;
