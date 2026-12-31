@@ -25,7 +25,7 @@ interface Props {
 type Phase = 'loading' | 'replay' | 'await' | 'correct' | 'wrong' | 'answered' | 'summary' | 'error'
 
 interface Feedback {
-  kind: 'correct' | 'alternative' | 'wrong' | 'retry-ok'
+  kind: 'correct' | 'wrong' | 'retry-ok'
   text: string
   comment?: string
 }
@@ -57,13 +57,10 @@ function sanFor(tree: MoveTree, card: MoveCard, uci: string): string {
   return childFor(tree, card, card.nodeIds[0], uci)?.san ?? uci
 }
 
-/** The answer drawn on the board: main moves (or squares) green, other accepted moves blue. */
+/** The answer drawn on the board: every right move (or square) in green. */
 function answerShapes(card: Card): string[] {
   if (card.kind === 'question') return card.question.kind === 'squares' ? card.question.squares.map((sq) => `G${sq}`) : []
-  return [
-    ...card.mainMoves.map((u) => `G${u.slice(0, 2)}${u.slice(2, 4)}`),
-    ...card.acceptedMoves.filter((u) => !card.mainMoves.includes(u)).map((u) => `B${u.slice(0, 2)}${u.slice(2, 4)}`),
-  ]
+  return card.moves.map((u) => `G${u.slice(0, 2)}${u.slice(2, 4)}`)
 }
 
 /** "1. e4 e5 2. Nf3" for the moves leading to a node. */
@@ -160,9 +157,10 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
       return
     }
     setShapes(answerShapes(card))
-    const main = card.mainMoves.map((u) => sanFor(f.tree, card, u)).join(' or ')
-    const child = childFor(f.tree, card, node.id, card.mainMoves[0])
-    setFeedback({ kind: 'wrong', text: `Not your repertoire move. Play ${main}.`, comment: child?.comment })
+    const right = card.moves.map((u) => sanFor(f.tree, card, u)).join(' or ')
+    // With several right moves, the comment comes with the one that is played.
+    const comment = card.moves.length === 1 ? childFor(f.tree, card, node.id, card.moves[0])?.comment : undefined
+    setFeedback({ kind: 'wrong', text: `Not your repertoire move. Play ${right}.`, comment })
     setPhase('wrong')
   }, [])
 
@@ -266,7 +264,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
         return
       }
       // The last card was done: go on from there.
-      const after = at && card ? (card.kind === 'move' ? childFor(f.tree, card, at.nodeId, card.mainMoves[0])?.id : at.nodeId) : undefined
+      const after = at && card ? (card.kind === 'move' ? childFor(f.tree, card, at.nodeId, card.moves[0])?.id : at.nodeId) : undefined
       const next = chooseNext(fixed, { tree: f.tree, cards: map, order: st.order }, after)
       if (next) await present(next, f, fixed, st)
       else await finish(fixed, f)
@@ -327,9 +325,8 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     const card = cardMap.get(s.current.cardId)
     if (!card || card.kind !== 'move') return
     const node = file.tree.nodes[s.current.nodeId]
-    const result = checkAnswer(card, move.uci)
 
-    if (result === 'wrong') {
+    if (!checkAnswer(card, move.uci)) {
       if (!failedThisCard.current) {
         failedThisCard.current = true
         await persist(recordAnswer(s, card.cardId, false))
@@ -343,7 +340,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
       return
     }
 
-    // Accepted move.
+    // A right move.
     const child = childFor(file.tree, card, node.id, move.uci)
     answeredNodeRef.current = child?.id ?? null
     setFen(move.fen)
@@ -357,19 +354,12 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     } else {
       await persist(recordAnswer(s, card.cardId, true))
       if (isGraded(s, card.cardId)) await gradeCard(file.fileId, card.cardId, true)
-      if (result === 'alternative') {
-        const main = card.mainMoves.map((u) => sanFor(file.tree, card, u)).join(' or ')
-        setFeedback({ kind: 'alternative', text: `Accepted. Your main move here is ${main}.`, comment: child?.comment })
-      } else {
-        setFeedback({ kind: 'correct', text: 'Correct', comment: child?.comment })
-      }
+      setFeedback({ kind: 'correct', text: 'Correct', comment: child?.comment })
     }
 
-    // Pause for comments and alternatives so they can be read; otherwise move on.
+    // Pause for a comment so it can be read; otherwise move on.
     setPhase('correct')
-    if (!child?.comment && (result !== 'alternative' || failedThisCard.current)) {
-      await autoContinue(AUTO_CONTINUE_MS)
-    }
+    if (!child?.comment) await autoContinue(AUTO_CONTINUE_MS)
   }
 
   /** Grade a question answer and show the result. */
@@ -481,7 +471,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
   /** The right answer to a card, in words. */
   function answerText(card: Card): string {
     if (card.kind === 'question') return questionAnswerText(card.question)
-    return card.mainMoves.map((u) => sanFor(file!.tree, card, u)).join(' / ')
+    return card.moves.map((u) => sanFor(file!.tree, card, u)).join(' / ')
   }
 
   /** An answered position for the mark dialog: the moves to it, the board and its answer. */
@@ -500,8 +490,8 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     }
   }
 
-  /** The session waits for a tap on Continue (a comment, an alternative or a wrong answer to read). */
-  const showContinue = (phase === 'correct' && !!(feedback?.comment || feedback?.kind === 'alternative')) || phase === 'answered'
+  /** The session waits for a tap on Continue (a comment or a wrong answer to read). */
+  const showContinue = (phase === 'correct' && !!feedback?.comment) || phase === 'answered'
   /**
    * The moves that can be looked through by hand: up to the position on the
    * board, never further, as that would show the answer. Empty while the

@@ -354,8 +354,7 @@ button:hover {
 }
 
 /* Only the move is underlined, not its Q and C marks. */
-.move.origin .question-mark,
-.move.origin .alt-mark {
+.move.origin .question-mark {
   display: inline-block;
 }
 
@@ -606,16 +605,6 @@ button:disabled {
   background: #1f3b2b;
 }
 
-.alt-mark {
-  color: #5fd08a;
-  margin-left: 0.15rem;
-  font-size: 0.85em;
-}
-
-.move.current .alt-mark {
-  color: white;
-}
-
 /* Annotations */
 .annotations {
   margin-top: 0.75rem;
@@ -800,7 +789,6 @@ button,
 }
 
 .training-prompt.correct,
-.training-prompt.alternative,
 .training-prompt.retry-ok {
   border-left-color: #3fa66b;
 }
@@ -818,7 +806,6 @@ button,
 }
 
 .training-prompt.correct .feedback-text,
-.training-prompt.alternative .feedback-text,
 .training-prompt.retry-ok .feedback-text {
   color: #5fd08a;
 }

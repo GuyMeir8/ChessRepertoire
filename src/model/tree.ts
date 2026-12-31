@@ -45,9 +45,8 @@ export interface MoveNode {
    */
   explored?: boolean
   /**
-   * A non-main move at the repertoire side's turn that training should also
-   * accept (SPEC §2 "expected moves"). The main move is still shown as the
-   * repertoire choice.
+   * No longer used: training accepts every saved move (SPEC §2 "expected
+   * moves"). Still read and written, so old backups and PGNs stay as they were.
    */
   alsoAcceptable?: boolean
   /**

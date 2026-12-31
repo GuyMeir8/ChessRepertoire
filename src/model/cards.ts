@@ -17,10 +17,8 @@ export interface MoveCard {
   fen: string
   /** Tree nodes that reach this position (transpositions). Shallowest first. */
   nodeIds: string[]
-  /** Repertoire choice(s) here, as UCI. Usually one. */
-  mainMoves: string[]
-  /** Every move accepted as correct: main moves + also-acceptable ones. */
-  acceptedMoves: string[]
+  /** The repertoire's moves here, as UCI. Usually one; if more, all are equally right. */
+  moves: string[]
   /** Shortest ply at which this position appears (for ordering new cards). */
   ply: number
 }
@@ -57,8 +55,7 @@ export function cardIdFor(fileId: string, fen: string): string {
 
 /**
  * All cards in a (saved) tree: move cards, then question cards. Explored
- * moves and retired lines are ignored (the first move still trained at a
- * position counts as the main one). With `scopeNodeId`, only positions at or below that node.
+ * moves and retired lines are ignored. With `scopeNodeId`, only positions at or below that node.
  */
 export function deriveCards(fileId: string, tree: MoveTree, color: RepColor, scopeNodeId?: string | null): Card[] {
   const inScope = scopeNodeId ? new Set(subtreeIds(tree, scopeNodeId)) : null
@@ -87,19 +84,14 @@ export function deriveCards(fileId: string, tree: MoveTree, color: RepColor, sco
         posKey: key,
         fen: node.fen,
         nodeIds: [],
-        mainMoves: [],
-        acceptedMoves: [],
+        moves: [],
         ply: node.ply,
       }
       byKey.set(key, card)
     }
     card.nodeIds.push(node.id)
-    const main = children[0].uci
-    if (!card.mainMoves.includes(main)) card.mainMoves.push(main)
     for (const c of children) {
-      if ((c === children[0] || c.alsoAcceptable) && !card.acceptedMoves.includes(c.uci)) {
-        card.acceptedMoves.push(c.uci)
-      }
+      if (!card.moves.includes(c.uci)) card.moves.push(c.uci)
     }
   }
   return [...byKey.values(), ...questions]
@@ -110,13 +102,9 @@ export function moveCards(cards: Card[]): MoveCard[] {
   return cards.filter((c): c is MoveCard => c.kind === 'move')
 }
 
-/** How a played move compares with the card. */
-export type AnswerResult = 'correct' | 'alternative' | 'wrong'
-
-export function checkAnswer(card: MoveCard, uci: string): AnswerResult {
-  if (card.mainMoves.includes(uci)) return 'correct'
-  if (card.acceptedMoves.includes(uci)) return 'alternative'
-  return 'wrong'
+/** Is this one of the repertoire's moves? */
+export function checkAnswer(card: MoveCard, uci: string): boolean {
+  return card.moves.includes(uci)
 }
 
 /** Answer to a question: option indexes (choice) or squares (squares). */

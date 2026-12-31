@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkAnswer, checkQuestion, deriveCards as deriveAll, moveCards, type QuestionCard } from './cards'
-import { retiredFrom, setAlsoAcceptable, setQuestions, setRetired, type Question } from './tree'
+import { retiredFrom, setQuestions, setRetired, type Question } from './tree'
 import { addLine, nodeAt, treeFrom } from '../test/treeHelpers'
 
 const deriveCards = (...args: Parameters<typeof deriveAll>) => moveCards(deriveAll(...args))
@@ -13,7 +13,7 @@ describe('deriveCards', () => {
     // Positions with White to move and a repertoire move: start, after 1...e5,
     // after 2...Nc6, after 1...c5.
     expect(cards).toHaveLength(4)
-    expect(cards[0].mainMoves).toEqual(['e2e4'])
+    expect(cards[0].moves).toEqual(['e2e4'])
     expect(cards[0].ply).toBe(0)
   })
 
@@ -21,7 +21,7 @@ describe('deriveCards', () => {
     const tree = treeFrom(['e4', 'c6', 'd4', 'd5'], ['d4', 'd5'])
     const cards = deriveCards('f1', tree, 'black')
     // After 1.e4 (c6), after 1.e4 c6 2.d4 (d5), after 1.d4 (d5).
-    expect(cards.map((c) => c.mainMoves[0]).sort()).toEqual(['c7c6', 'd7d5', 'd7d5'])
+    expect(cards.map((c) => c.moves[0]).sort()).toEqual(['c7c6', 'd7d5', 'd7d5'])
   })
 
   it('merges transpositions into one card', () => {
@@ -30,18 +30,16 @@ describe('deriveCards', () => {
     const cards = deriveCards('f1', tree, 'black')
     const merged = cards.find((c) => c.nodeIds.length === 2)
     expect(merged).toBeDefined()
-    expect(merged!.mainMoves).toEqual(['g8f6'])
+    expect(merged!.moves).toEqual(['g8f6'])
   })
 
-  it('accepts also-acceptable moves but not plain sidelines', () => {
-    let tree = treeFrom(['e4', 'e5', 'Nf3'], ['e4', 'e5', 'Nc3'], ['e4', 'e5', 'Bc4'])
-    tree = setAlsoAcceptable(tree, nodeAt(tree, ['e4', 'e5', 'Nc3']), true)
+  it('accepts every saved move equally, whichever was entered first', () => {
+    const tree = treeFrom(['e4', 'e5', 'Nf3'], ['e4', 'e5', 'Nc3'])
     const card = deriveCards('f1', tree, 'white').find((c) => c.ply === 2)!
-    expect(card.mainMoves).toEqual(['g1f3'])
-    expect(card.acceptedMoves.sort()).toEqual(['b1c3', 'g1f3'])
-    expect(checkAnswer(card, 'g1f3')).toBe('correct')
-    expect(checkAnswer(card, 'b1c3')).toBe('alternative')
-    expect(checkAnswer(card, 'f1c4')).toBe('wrong')
+    expect(card.moves).toEqual(['g1f3', 'b1c3'])
+    expect(checkAnswer(card, 'g1f3')).toBe(true)
+    expect(checkAnswer(card, 'b1c3')).toBe(true)
+    expect(checkAnswer(card, 'f1c4')).toBe(false)
   })
 
   it('ignores explored (unsaved) moves', () => {
@@ -54,7 +52,7 @@ describe('deriveCards', () => {
     const tree = treeFrom(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], ['d4', 'd5', 'c4'])
     const scope = nodeAt(tree, ['e4'])
     const cards = deriveCards('f1', tree, 'white', scope)
-    expect(cards.map((c) => c.mainMoves[0]).sort()).toEqual(['f1b5', 'g1f3'])
+    expect(cards.map((c) => c.moves[0]).sort()).toEqual(['f1b5', 'g1f3'])
   })
 
   it('treats every position as a card in a Both repertoire', () => {
@@ -87,15 +85,14 @@ describe('question cards', () => {
 })
 
 describe('retired lines', () => {
-  it('are not trained, and the next move still trained becomes the main one', () => {
+  it('are not trained, and only the moves still trained are right', () => {
     // White: 1.e4 e5 2.Nf3 Nc6 3.Bb5 (retired from 2.Nf3), new choice 2.Nc3.
     let tree = treeFrom(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5'], ['e4', 'e5', 'Nc3', 'Nf6', 'f4'])
     tree = setRetired(tree, nodeAt(tree, ['e4', 'e5', 'Nf3']), true)
     const cards = deriveCards('f1', tree, 'white')
     // Start, after 1...e5 (now Nc3), after 2...Nf6. Not after 2...Nc6.
     expect(cards).toHaveLength(3)
-    expect(cards.find((c) => c.ply === 2)!.mainMoves).toEqual(['b1c3'])
-    expect(cards.find((c) => c.ply === 2)!.acceptedMoves).toEqual(['b1c3'])
+    expect(cards.find((c) => c.ply === 2)!.moves).toEqual(['b1c3'])
     expect(retiredFrom(tree, nodeAt(tree, ['e4', 'e5', 'Nf3', 'Nc6', 'Bb5']))).toBe(nodeAt(tree, ['e4', 'e5', 'Nf3']))
   })
 

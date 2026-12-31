@@ -28,7 +28,6 @@ import {
   pathTo,
   rememberPath,
   savedPart,
-  setAlsoAcceptable,
   setRetired,
   retiredFrom,
   setComment,
@@ -214,7 +213,6 @@ function EditorLoaded({
 
   const canEdit = current.parentId !== null
   const isMain = isMainChild(tree, currentId)
-  const canMarkAlt = canEdit && !isMain && !current.explored && isRepertoireMove(current)
 
   function doDelete() {
     const result = deleteSubtree(tree, currentId)
@@ -279,10 +277,6 @@ function EditorLoaded({
   function doToggleRetired() {
     const from = retiredFrom(tree, currentId)
     setTree(from ? setRetired(tree, from, false) : setRetired(tree, currentId, true))
-  }
-
-  function doToggleAlt() {
-    setTree(setAlsoAcceptable(tree, currentId, !current.alsoAcceptable))
   }
 
   function toggleAnalysis(tool: AnalysisTool) {
@@ -482,12 +476,6 @@ function EditorLoaded({
             {!isMain && (
               <button onClick={() => (doMakeMain(), setMoveMenu(false))}>
                 Make main line <span className="menu-help">Put this move first among the alternatives</span>
-              </button>
-            )}
-            {canMarkAlt && (
-              <button onClick={() => (doToggleAlt(), setMoveMenu(false))}>
-                {current.alsoAcceptable ? 'Unmark also acceptable' : 'Mark also acceptable'}
-                <span className="menu-help">An alternative that also counts as right in training</span>
               </button>
             )}
             {canAnnotate && (

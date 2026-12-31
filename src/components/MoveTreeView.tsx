@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, type PointerEvent, type ReactNode } from 'react'
-import { isMainChild, pathTo, retiredIds, type MoveNode, type MoveTree } from '../model/tree'
+import { pathTo, retiredIds, type MoveNode, type MoveTree } from '../model/tree'
 
 interface Props {
   tree: MoveTree
@@ -36,8 +36,7 @@ function spaced(items: ReactNode[]): ReactNode[] {
  * - every line, as an outline: where the moves split, each alternative gets an
  *   indented row of its own, all at the same level.
  * Only the current move's comment is written out; other moves with a comment
- * get a "C" mark. Explored (unsaved) moves are shown in grey italics; also-acceptable
- * alternatives get a ✓.
+ * get a "C" mark. Explored (unsaved) moves are shown in grey italics.
  */
 export default function MoveTreeView({ tree, currentId, line, showAll, originId, onSelect, onMenu }: Props) {
   const retired = useMemo(() => retiredIds(tree), [tree])
@@ -90,12 +89,11 @@ export default function MoveTreeView({ tree, currentId, line, showAll, originId,
     return forceNumber ? `${moveNo}... ${node.san}` : node.san
   }
 
-  function renderMove(node: MoveNode, forceNumber: boolean, isMain: boolean): ReactNode {
+  function renderMove(node: MoveNode, forceNumber: boolean): ReactNode {
     const classes = ['move']
     if (node.id === currentId) classes.push('current')
     if (node.explored) classes.push('explored')
     if (retired.has(node.id)) classes.push('retired')
-    if (!isMain && node.alsoAcceptable) classes.push('alt')
     if (node.id === originId) classes.push('origin')
     return (
       <span
@@ -105,7 +103,6 @@ export default function MoveTreeView({ tree, currentId, line, showAll, originId,
         {...pressProps(node.id)}
       >
         {moveLabel(node, forceNumber)}
-        {!isMain && node.alsoAcceptable && <span className="alt-mark" title="Also acceptable">✓</span>}
         {node.questions?.length ? (
           <span className="question-mark" title={`${node.questions.length} question${node.questions.length === 1 ? '' : 's'}`}>
             Q
@@ -121,8 +118,8 @@ export default function MoveTreeView({ tree, currentId, line, showAll, originId,
   }
 
   /** A move, followed by its comment if it is the current move. */
-  function renderMoveWithComment(node: MoveNode, forceNumber: boolean, isMain: boolean): ReactNode[] {
-    const out = [renderMove(node, forceNumber, isMain)]
+  function renderMoveWithComment(node: MoveNode, forceNumber: boolean): ReactNode[] {
+    const out = [renderMove(node, forceNumber)]
     if (node.comment && node.id === currentId) {
       out.push(
         <span key={'c' + node.id} className="comment" {...pressProps(node.id)}>
@@ -160,7 +157,7 @@ export default function MoveTreeView({ tree, currentId, line, showAll, originId,
     let needNumber = true
     line.forEach((id, i) => {
       if (i === 0) return
-      const [move, ...comment] = renderMoveWithComment(tree.nodes[id], needNumber, isMainChild(tree, id))
+      const [move, ...comment] = renderMoveWithComment(tree.nodes[id], needNumber)
       const mark = renderBranchMark(i)
       out.push(move, ...mark, ...comment)
       needNumber = mark.length > 0 || comment.length > 0
@@ -178,7 +175,7 @@ export default function MoveTreeView({ tree, currentId, line, showAll, originId,
     let needNumber = forceNumber
     while (node.children.length === 1) {
       node = tree.nodes[node.children[0]]
-      out.push(...renderMoveWithComment(node, needNumber, true))
+      out.push(...renderMoveWithComment(node, needNumber))
       // After a comment, Black's next move needs its number again ("2... Nc6").
       needNumber = !!node.comment && node.id === currentId
     }
@@ -186,7 +183,7 @@ export default function MoveTreeView({ tree, currentId, line, showAll, originId,
       const start = tree.nodes[id]
       out.push(
         <div key={'v' + id} className="outline-branch">
-          {spaced([...renderMoveWithComment(start, true, isMainChild(tree, id)), ...renderOutline(start, !!start.comment && id === currentId)])}
+          {spaced([...renderMoveWithComment(start, true), ...renderOutline(start, !!start.comment && id === currentId)])}
         </div>,
       )
     }
