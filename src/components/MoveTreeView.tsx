@@ -33,8 +33,8 @@ function spaced(items: ReactNode[]): ReactNode[] {
  * - only the current line, with "+1" where other moves branch off and buttons
  *   for the next move. It scrolls inside its own box, so what is below it
  *   (engine, explorer) stays in place however long the line is;
- * - every line, as an outline: each sideline on its own indented row under the
- *   move it is an alternative to.
+ * - every line, as an outline: where the moves split, each alternative gets an
+ *   indented row of its own, all at the same level.
  * Only the current move's comment is written out; other moves with a comment
  * get a "C" mark. Explored (unsaved) moves are shown in grey italics; also-acceptable
  * alternatives get a ✓.
@@ -168,26 +168,27 @@ export default function MoveTreeView({ tree, currentId, line, showAll, originId,
     return out
   }
 
-  /** Everything after `parent`: its main line, with each sideline on an indented row of its own. */
+  /**
+   * Everything after `parent`. Where the moves split, each alternative starts a
+   * row of its own, all at the same level: none is shown as the main one.
+   */
   function renderOutline(parent: MoveNode, forceNumber: boolean): ReactNode[] {
     const out: ReactNode[] = []
     let node = parent
     let needNumber = forceNumber
-    while (node.children.length > 0) {
-      const [mainId, ...sideIds] = node.children
-      const main = tree.nodes[mainId]
-      out.push(...renderMoveWithComment(main, needNumber, true))
-      for (const sideId of sideIds) {
-        const side = tree.nodes[sideId]
-        out.push(
-          <div key={'v' + sideId} className="outline-branch">
-            {spaced([...renderMoveWithComment(side, true, false), ...renderOutline(side, !!side.comment && sideId === currentId)])}
-          </div>,
-        )
-      }
-      // After a sideline or comment, Black's next move needs its number again ("2... Nc6").
-      needNumber = sideIds.length > 0 || (!!main.comment && mainId === currentId)
-      node = main
+    while (node.children.length === 1) {
+      node = tree.nodes[node.children[0]]
+      out.push(...renderMoveWithComment(node, needNumber, true))
+      // After a comment, Black's next move needs its number again ("2... Nc6").
+      needNumber = !!node.comment && node.id === currentId
+    }
+    for (const id of node.children) {
+      const start = tree.nodes[id]
+      out.push(
+        <div key={'v' + id} className="outline-branch">
+          {spaced([...renderMoveWithComment(start, true, isMainChild(tree, id)), ...renderOutline(start, !!start.comment && id === currentId)])}
+        </div>,
+      )
     }
     return out
   }

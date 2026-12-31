@@ -267,7 +267,7 @@ button:hover {
   color: #b4b8bf;
 }
 
-/* Very deep sidelines stop moving right, so they still fit on a phone. */
+/* After many splits the rows stop moving right, so they still fit on a phone. */
 .outline-branch .outline-branch .outline-branch .outline-branch .outline-branch .outline-branch .outline-branch {
   margin-left: 0;
   padding-left: 0.2rem;
