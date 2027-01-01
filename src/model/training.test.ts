@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { deriveCards, type Card } from './cards'
-import { chooseNext, createSession, isFinished, lastAnswered, recordAnswer, removeMark, setLookedAt, setMark, startCard, toRevisit } from './training'
+import { chooseNext, createSession, isFinished, lastAnswered, recordAnswer, removeMark, sessionLoss, setLookedAt, setMark, startCard, toRevisit } from './training'
 import { nodeAt, treeFrom } from '../test/treeHelpers'
 import { setQuestions } from './tree'
 
@@ -237,5 +237,25 @@ describe('chooseNext with questions', () => {
     const after = chooseNext(s2, { tree: qtree, cards: qmap, order: 'follow' }, next.nodeId)!
     expect(after).toMatchObject({ nodeId: next.nodeId, followed: true })
     expect(qmap.get(after.cardId)?.kind).toBe('move')
+  })
+})
+
+describe('sessionLoss (the warning before a session is deleted)', () => {
+  const fresh = () => createSession('f', 'drill', null, ids)
+
+  it('counts the mistakes and marked positions of finished results', () => {
+    let s = recordAnswer(recordAnswer(fresh(), ids[0], false), ids[1], true)
+    s = setMark(s, { cardId: ids[1], nodeId: 'n', note: 'why?' })
+    expect(sessionLoss({ ...s, finished: true })).toMatchObject({ unfinished: false, mistakes: 1, marked: 1, notes: true })
+  })
+
+  it('is nothing for clean results or a session only just started', () => {
+    expect(sessionLoss({ ...recordAnswer(fresh(), ids[0], true), finished: true })).toBeNull()
+    expect(sessionLoss(fresh())).toBeNull()
+  })
+
+  it('warns for an unfinished session with answers, and for any unfinished redo', () => {
+    expect(sessionLoss(recordAnswer(fresh(), ids[0], true))).toMatchObject({ unfinished: true, left: ids.length - 1, mistakes: 0 })
+    expect(sessionLoss({ ...fresh(), redo: true })).not.toBeNull()
   })
 })

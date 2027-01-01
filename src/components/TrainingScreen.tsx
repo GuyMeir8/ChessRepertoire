@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Board, { type PlayedMove } from './Board'
 import Dialog from './Dialog'
+import DiscardDialog from './DiscardDialog'
 import { getFile, type RepertoireFile } from '../model/db'
 import { checkAnswer, checkQuestion, deriveCards, questionAnswerText, sideToMove, type Card, type MoveCard, type QuestionCard } from '../model/cards'
 import { loadSettings, type AppSettings } from '../model/settings'
 import { clearActiveSession, loadActiveSession, saveActiveSession, startRedo, startReviewChain, startTraining } from '../model/sessionStore'
 import { dueSoon, gradeCard } from '../model/srs'
-import { chooseNext, lastAnswered, markFor, recordAnswer, removeMark, setLookedAt, setMark, startCard, toRevisit, type Mark, type NextCard, type TrainingSession } from '../model/training'
+import { chooseNext, lastAnswered, markFor, recordAnswer, removeMark, sessionLoss, setLookedAt, setMark, startCard, toRevisit, type Mark, type NextCard, type TrainingSession } from '../model/training'
 import { pathTo, type MoveNode, type MoveTree } from '../model/tree'
 
 interface Props {
@@ -99,6 +100,8 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
   const [restartError, setRestartError] = useState('')
   /** The position being marked for review (its dialog is open). */
   const [marking, setMarking] = useState<Mark | null>(null)
+  /** Waiting for a yes: a button on the results that deletes them, or End session. */
+  const [confirming, setConfirming] = useState<{ doing: string; label: string; action: () => void } | 'end' | null>(null)
   /** An earlier position of the line being looked at; null = the position being asked. */
   const [viewId, setViewId] = useState<string | null>(null)
 
@@ -107,7 +110,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
   const failedThisCard = useRef(false)
   /** Node reached by the accepted move, for following the line. */
   const answeredNodeRef = useRef<string | null>(null)
-  /** While the mark dialog is open the session does not move on by itself. */
+  /** While the mark dialog (or End session's question) is open the session does not move on by itself. */
   const markingRef = useRef(false)
   /** The session was about to move on when the mark dialog was open. */
   const heldRef = useRef(false)
@@ -455,7 +458,22 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     onOpenPosition(s.fileId, s.current.nodeId, `Back to ${s.mode === 'review' ? 'Review' : 'Drill'}`, note)
   }
 
+  /** "End session": ask first, as the positions left cannot be returned to. */
+  function askEnd() {
+    markingRef.current = true
+    setConfirming('end')
+  }
+
+  /** Not ending after all: go on. */
+  function cancelEnd() {
+    setConfirming(null)
+    closeMark()
+  }
+
   async function endSession() {
+    setConfirming(null)
+    markingRef.current = false
+    heldRef.current = false
     runId.current++
     if (sessionRef.current && file) await finish(sessionRef.current, file)
   }
@@ -516,7 +534,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
 
   // The arrow keys go through the line too, as in the editor.
   useEffect(() => {
-    if (marking) return
+    if (marking || confirming) return
     function onKey(e: KeyboardEvent) {
       const to: Record<string, number> = { ArrowLeft: viewAt - 1, ArrowRight: viewAt + 1, ArrowUp: 0, Home: 0, ArrowDown: Infinity, End: Infinity }
       if (!line.length || !(e.key in to)) return
@@ -525,7 +543,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [marking, line, viewAt, goTo])
+  }, [marking, confirming, line, viewAt, goTo])
 
   // ---- Render ----
 
@@ -562,6 +580,9 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
       return card ? [{ ...item, card }] : []
     })
     const mistakes = revisit.filter((r) => r.mistake)
+    const loss = sessionLoss(session, revisit)
+    /** Ask before a button deletes this list; with nothing in it, just go on. */
+    const confirmFirst = (doing: string, label: string, action: () => void) => () => (loss ? setConfirming({ doing, label, action }) : action())
     const markedOnly = revisit.length - mistakes.length
     const listTitle = !revisit.some((r) => r.mark) ? 'Mistakes' : mistakes.length ? 'Mistakes and marked positions' : 'Marked positions'
     const last = lastAnswered(session)
@@ -658,24 +679,36 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
             </button>
           )}
           {session.mode === 'drill' && (
-            <button onClick={drillAgain} title="Drill all the positions once more">
+            <button onClick={confirmFirst('Drilling again', 'Delete and drill', drillAgain)} title="Drill all the positions once more">
               Drill again
             </button>
           )}
           {session.nextFiles?.length ? (
             <>
-              <button onClick={done}>Stop here</button>
-              <button className={revisit.length ? '' : 'primary'} onClick={reviewNext} title="Review all: go on to the next repertoire">
+              <button onClick={confirmFirst('Stopping here', 'Yes, delete', done)}>Stop here</button>
+              <button className={revisit.length ? '' : 'primary'} onClick={confirmFirst('Going to the next repertoire', 'Delete and go on', reviewNext)} title="Review all: go on to the next repertoire">
                 Next repertoire ({session.nextFiles.length} left)
               </button>
             </>
           ) : (
-            <button className={revisit.length ? '' : 'primary'} onClick={done}>
+            <button className={revisit.length ? '' : 'primary'} onClick={confirmFirst('Clicking Done', 'Yes, delete', done)}>
               Done
             </button>
           )}
         </div>
         {markDialog}
+        {loss && confirming && confirming !== 'end' && (
+          <DiscardDialog
+            loss={loss}
+            doing={confirming.doing}
+            confirmLabel={confirming.label}
+            onConfirm={() => {
+              setConfirming(null)
+              confirming.action()
+            }}
+            onClose={() => setConfirming(null)}
+          />
+        )}
       </main>
     )
   }
@@ -785,7 +818,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
             <button onClick={pauseAndOpen} title="Open this position in the editor; you can come back to where you were">
               Pause & open position
             </button>
-            <button onClick={endSession}>End session</button>
+            <button onClick={askEnd}>End session</button>
           </div>
           <p className="hint small">
             {session.stats.asked} answered · {session.stats.firstTryCorrect} right first time
@@ -794,6 +827,20 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
         </section>
       </main>
       {markDialog}
+      {confirming === 'end' && (
+        <Dialog title="End this session?" onClose={cancelEnd}>
+          <p>
+            {remaining > 0 && `You still have ${remaining} ${remaining === 1 ? 'position' : 'positions'} left, and cannot return to them after ending. `}
+            You will go to the results, with your mistakes and marked positions so far. To take a break instead, use ← at the top.
+          </p>
+          <div className="dialog-buttons">
+            <button onClick={cancelEnd}>Cancel</button>
+            <button className="danger" onClick={endSession}>
+              End session
+            </button>
+          </div>
+        </Dialog>
+      )}
     </div>
   )
 }

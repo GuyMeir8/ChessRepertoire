@@ -293,6 +293,35 @@ export function toRevisit(session: TrainingSession): RevisitItem[] {
   ]
 }
 
+/** What is lost when a session is deleted. */
+export interface SessionLoss {
+  unfinished: boolean
+  /** Positions not answered yet. */
+  left: number
+  mistakes: number
+  /** All marked positions, also those that are a mistake too. */
+  marked: number
+  notes: boolean
+}
+
+/**
+ * What deleting this session would lose, or null when there is nothing worth a
+ * warning: results without mistakes or marks, or a session only just started.
+ * `items`: the results list as shown, if some positions are no longer in it.
+ */
+export function sessionLoss(session: TrainingSession, items = toRevisit(session)): SessionLoss | null {
+  const unfinished = !session.finished
+  // The queue of a redo is itself the list of mistakes to go through.
+  if (!items.length && !(unfinished && (session.stats.asked > 0 || session.redo))) return null
+  return {
+    unfinished,
+    left: session.queue.length,
+    mistakes: items.filter((i) => i.mistake).length,
+    marked: items.filter((i) => i.mark).length,
+    notes: items.some((i) => !!i.mark?.note),
+  }
+}
+
 /** A round ends when every card has been answered once. */
 export function isFinished(session: TrainingSession): boolean {
   return session.queue.length === 0

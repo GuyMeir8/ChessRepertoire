@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import Dialog from './Dialog'
+import DiscardDialog from './DiscardDialog'
 import { loadSettings } from '../model/settings'
-import { startTraining } from '../model/sessionStore'
-import type { TrainingMode } from '../model/training'
+import { loadActiveSession, startTraining } from '../model/sessionStore'
+import { sessionLoss, type SessionLoss, type TrainingMode } from '../model/training'
 
 interface Props {
   fileId: string
@@ -21,13 +22,36 @@ export default function StartTrainingDialog({ fileId, scopeNodeId, scopeLabel, i
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
 
-  async function start() {
+  /** The saved session that starting would delete: asked about first. */
+  const [loss, setLoss] = useState<SessionLoss | null>(null)
+
+  async function start(confirmed = false) {
+    setLoss(null)
     setBusy(true)
+    const saved = confirmed ? null : await loadActiveSession()
+    const lost = saved && sessionLoss(saved)
+    if (lost) {
+      setBusy(false)
+      setLoss(lost)
+      return
+    }
     const settings = await loadSettings()
     const result = await startTraining(fileId, mode, useScope && scopeNodeId ? scopeNodeId : null, settings.newPerDay)
     setBusy(false)
     if (result.ok) onStarted()
     else setMessage(result.reason)
+  }
+
+  if (loss) {
+    return (
+      <DiscardDialog
+        loss={loss}
+        doing="Starting a new session"
+        confirmLabel="Delete and start"
+        onConfirm={() => start(true)}
+        onClose={() => setLoss(null)}
+      />
+    )
   }
 
   return (
@@ -64,7 +88,7 @@ export default function StartTrainingDialog({ fileId, scopeNodeId, scopeLabel, i
       {message && <p className="notice">{message}</p>}
       <div className="dialog-buttons">
         <button onClick={onClose}>Cancel</button>
-        <button className="primary" onClick={start} disabled={busy}>
+        <button className="primary" onClick={() => start()} disabled={busy}>
           Start
         </button>
       </div>

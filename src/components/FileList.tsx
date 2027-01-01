@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { onSyncedData } from '../sync/status'
 import Dialog from './Dialog'
+import DiscardDialog from './DiscardDialog'
 import StartTrainingDialog from './StartTrainingDialog'
 import ImportFlow from './ImportFlow'
 import FolderPicker from './FolderPicker'
@@ -22,7 +23,7 @@ import { exportBackup, exportFolderBackup, exportFolderPgn, exportPgnFile } from
 import { exportVerb } from '../platform/files'
 import { loadSettings } from '../model/settings'
 import { loadActiveSession, reviewCount, clearActiveSession, startReviewChain } from '../model/sessionStore'
-import { toRevisit, type TrainingMode, type TrainingSession } from '../model/training'
+import { sessionLoss, toRevisit, type TrainingMode, type TrainingSession } from '../model/training'
 import {
   createFile,
   deleteFile,
@@ -156,6 +157,15 @@ export default function FileList({ onOpen, onTrain, onSettings, incoming, onInco
     .map((f) => f.fileId)
   const reviewTotal = reviewIds.reduce((n, id) => n + due[id], 0)
 
+  /** Waiting for a yes before the saved session is deleted. */
+  const [discarding, setDiscarding] = useState<'discard' | 'reviewAll' | null>(null)
+  const loss = paused && sessionLoss(paused)
+
+  async function discard() {
+    await clearActiveSession()
+    setPaused(null)
+  }
+
   async function reviewAll() {
     setMessage('')
     const { newPerDay } = await loadSettings()
@@ -220,14 +230,7 @@ export default function FileList({ onOpen, onTrain, onSettings, incoming, onInco
               : `${paused.queue.length} left`}
           </span>
           <span className="header-buttons">
-            <button
-              onClick={async () => {
-                await clearActiveSession()
-                setPaused(null)
-              }}
-            >
-              Discard
-            </button>
+            <button onClick={() => (loss ? setDiscarding('discard') : discard())}>Discard</button>
             <button className="primary" onClick={onTrain}>
               {paused.finished ? 'See results' : 'Resume'}
             </button>
@@ -241,7 +244,7 @@ export default function FileList({ onOpen, onTrain, onSettings, incoming, onInco
             {reviewTotal} to review in {reviewIds.length} {reviewIds.length === 1 ? 'repertoire' : 'repertoires'}
             {here ? ' in this folder' : ''}
           </span>
-          <button className="primary" onClick={reviewAll} title="Review every repertoire with positions due, one after another">
+          <button className="primary" onClick={() => (loss ? setDiscarding('reviewAll') : reviewAll())} title="Review every repertoire with positions due, one after another">
             Review all
           </button>
         </div>
@@ -516,6 +519,20 @@ export default function FileList({ onOpen, onTrain, onSettings, incoming, onInco
             setDialog(null)
             onOpen(fileId)
           }}
+        />
+      )}
+
+      {discarding && loss && (
+        <DiscardDialog
+          loss={loss}
+          doing={discarding === 'discard' ? 'Clicking here' : 'Starting a new review'}
+          confirmLabel={discarding === 'discard' ? 'Yes, delete' : 'Delete and start'}
+          onConfirm={() => {
+            setDiscarding(null)
+            if (discarding === 'discard') discard()
+            else reviewAll()
+          }}
+          onClose={() => setDiscarding(null)}
         />
       )}
 
