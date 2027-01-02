@@ -18,34 +18,29 @@ beforeEach(async () => {
 })
 
 describe('reviewQueue', () => {
-  it('offers new cards, earliest moves first, up to the daily limit', async () => {
-    const info = await reviewQueue('f', cards, 2, t0)
-    expect(info.newCount).toBe(2)
-    expect(info.queue).toEqual([cards[0].cardId, cards[1].cardId])
+  const all = cards.map((c) => c.cardId)
+
+  it('offers a new line whole, even over the daily limit', async () => {
+    expect(await reviewQueue('f', tree, cards, 1, t0)).toMatchObject({ queue: all, newCount: 3 })
+    expect((await reviewQueue('f', tree, cards, 0, t0)).queue).toEqual([])
   })
 
   it('counts new cards already learned today against the limit', async () => {
     await gradeCard('f', cards[0].cardId, true, t0)
-    const info = await reviewQueue('f', cards, 2, t0 + 1000)
-    // One new card used today; the reviewed card is not due yet.
-    expect(info.queue).toEqual([cards[1].cardId])
+    expect((await reviewQueue('f', tree, cards, 1, t0 + 1000)).queue).toEqual([])
+    expect((await reviewQueue('f', tree, cards, 2, t0 + 1000)).queue).toEqual(all)
   })
 
-  it('brings a card back when due, and soon after a failure', async () => {
-    await gradeCard('f', cards[0].cardId, true, t0)
-    await gradeCard('f', cards[1].cardId, false, t0)
-    // Shortly after: only the failed card is due (no new cards allowed: limit 0).
-    const soon = await reviewQueue('f', cards, 0, t0 + 15 * 60 * 1000)
-    expect(soon.queue).toEqual([cards[1].cardId])
-    // Weeks later both are due, oldest due first.
-    const later = await reviewQueue('f', cards, 0, t0 + 60 * DAY)
-    expect(later.due).toBe(2)
+  it('brings a line up for its last position, or for a mistake on the way, not for the rest', async () => {
+    await gradeCard('f', all[0], true, t0)
+    expect((await reviewQueue('f', tree, cards, 0, t0 + 60 * DAY)).queue).toEqual([])
+    await gradeCard('f', all[1], false, t0)
+    expect((await reviewQueue('f', tree, cards, 0, t0 + 15 * 60 * 1000)).queue).toEqual(all)
   })
 
   it('ignores cards whose position left the repertoire', async () => {
     await gradeCard('f', 'f|gone', true, t0)
-    const info = await reviewQueue('f', cards, 0, t0 + 60 * DAY)
-    expect(info.queue).toEqual([])
+    expect((await reviewQueue('f', tree, cards, 0, t0 + 60 * DAY)).queue).toEqual([])
   })
 })
 
@@ -58,8 +53,8 @@ describe('gradeCard', () => {
   })
 
   it('schedules a correct answer days ahead', async () => {
-    await gradeCard('f', cards[0].cardId, true, t0)
-    expect(await dueSoon('f', cards, 1 * DAY, t0)).toBe(0)
-    expect(await dueSoon('f', cards, 30 * DAY, t0)).toBe(1)
+    for (const c of cards) await gradeCard('f', c.cardId, true, t0)
+    expect(await dueSoon('f', tree, cards, 1 * DAY, t0)).toBe(0)
+    expect(await dueSoon('f', tree, cards, 30 * DAY, t0)).toBe(3)
   })
 })

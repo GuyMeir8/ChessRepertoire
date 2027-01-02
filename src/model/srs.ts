@@ -4,6 +4,8 @@
 import { DefaultScheduler, Rating } from 'ts-fsrs'
 import { db, type CardRecord } from './db'
 import type { Card } from './cards'
+import { planLines, stillMissed, type CardState, type LinePlan } from './lines'
+import type { MoveTree } from './tree'
 
 type Scheduler = Awaited<ReturnType<typeof DefaultScheduler>>
 /**
@@ -48,32 +50,27 @@ async function newCardsReviewedToday(fileId: string, now: number): Promise<numbe
     .count()
 }
 
-export interface DueInfo {
-  /** Cards to review now, in order: due cards (oldest first), then new cards (earliest moves first). */
-  queue: string[]
-  due: number
-  newCount: number
+/** What Review would ask at time `at` if nothing is reviewed until then (see planLines). */
+async function planAt(fileId: string, tree: MoveTree, cards: Card[], allowance: number, at: number): Promise<LinePlan> {
+  const records = await recordsFor(fileId)
+  const answers = new Map<string, { at: number; rating: number }[]>()
+  for (const r of await db.reviews.where('fileId').equals(fileId).toArray()) {
+    answers.set(r.cardId, [...(answers.get(r.cardId) ?? []), r])
+  }
+  const state = (cardId: string): CardState => {
+    const rec = records.get(cardId)
+    return rec ? { dueAt: dueTime(rec), missed: stillMissed(answers.get(cardId) ?? []) } : {}
+  }
+  return planLines(tree, cards, state, at, allowance)
 }
 
 /**
  * What Review would ask now. `cards` are the file's current cards (cards for
  * positions no longer in the repertoire are simply not included).
  */
-export async function reviewQueue(fileId: string, cards: Card[], newPerDay: number, now = Date.now()): Promise<DueInfo> {
-  const records = await recordsFor(fileId)
-  const due: { id: string; at: number }[] = []
-  const fresh: Card[] = []
-  for (const card of cards) {
-    const rec = records.get(card.cardId)
-    if (!rec) fresh.push(card)
-    else if (dueTime(rec) <= now) due.push({ id: card.cardId, at: dueTime(rec) })
-  }
-  due.sort((a, b) => a.at - b.at)
-  // Earliest moves first; at the same depth, questions before moves.
-  fresh.sort((a, b) => a.ply - b.ply || (a.kind === b.kind ? 0 : a.kind === 'question' ? -1 : 1))
+export async function reviewQueue(fileId: string, tree: MoveTree, cards: Card[], newPerDay: number, now = Date.now()): Promise<LinePlan> {
   const allowance = Math.max(0, newPerDay - (await newCardsReviewedToday(fileId, now)))
-  const newIds = fresh.slice(0, allowance).map((c) => c.cardId)
-  return { queue: [...due.map((d) => d.id), ...newIds], due: due.length, newCount: newIds.length }
+  return planAt(fileId, tree, cards, allowance, now)
 }
 
 /** Grade a Review answer: right = Good, wrong = Again. */
@@ -96,30 +93,17 @@ export async function gradeCard(fileId: string, cardId: string, correct: boolean
   })
 }
 
-/** Number of cards (already learned) that become due within `withinMs` from now. */
-export async function dueSoon(fileId: string, cards: Card[], withinMs: number, now = Date.now()): Promise<number> {
-  const records = await recordsFor(fileId)
-  const until = now + withinMs
-  return cards.filter((c) => {
-    const rec = records.get(c.cardId)
-    return rec !== undefined && dueTime(rec) <= until
-  }).length
+/** How many positions Review will ask within `withinMs` from now, new lines not counted. */
+export async function dueSoon(fileId: string, tree: MoveTree, cards: Card[], withinMs: number, now = Date.now()): Promise<number> {
+  return (await planAt(fileId, tree, cards, 0, now + withinMs)).queue.length
 }
 
 /**
  * What Review would offer at a future time `at`, if nothing is reviewed until
- * then: cards due by then plus the new cards allowed that day. (For reminders.)
+ * then, with the new lines allowed that day. (For reminders.)
  */
-export async function reviewCountAt(fileId: string, cards: Card[], newPerDay: number, at: number, now = Date.now()): Promise<number> {
-  const records = await recordsFor(fileId)
-  let due = 0
-  let fresh = 0
-  for (const card of cards) {
-    const rec = records.get(card.cardId)
-    if (!rec) fresh++
-    else if (dueTime(rec) <= at) due++
-  }
+export async function reviewCountAt(fileId: string, tree: MoveTree, cards: Card[], newPerDay: number, at: number, now = Date.now()): Promise<number> {
   const sameDay = startOfToday(at) === startOfToday(now)
   const allowance = Math.max(0, newPerDay - (sameDay ? await newCardsReviewedToday(fileId, now) : 0))
-  return due + Math.min(allowance, fresh)
+  return (await planAt(fileId, tree, cards, allowance, at)).queue.length
 }

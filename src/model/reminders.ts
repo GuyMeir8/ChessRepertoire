@@ -40,7 +40,7 @@ export async function planReminders(time: string, newPerDay: number, now = Date.
   for (const at of reminderTimes(time, now)) {
     const parts: { name: string; count: number }[] = []
     for (const { file, cards } of files) {
-      const count = await reviewCountAt(file.fileId, cards, newPerDay, at.getTime(), now)
+      const count = await reviewCountAt(file.fileId, file.tree, cards, newPerDay, at.getTime(), now)
       if (count > 0) parts.push({ name: file.name, count })
     }
     const total = parts.reduce((n, p) => n + p.count, 0)

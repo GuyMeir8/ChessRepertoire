@@ -25,8 +25,8 @@ describe('chooseNext', () => {
     expect(next.followed).toBe(false)
   })
 
-  it('in random order jumps to any queued card, not just the first (Review too)', () => {
-    const s = createSession('f', 'review', null, ids)
+  it('in random order jumps to any queued card, not just the first', () => {
+    const s = { ...createSession('f', 'drill', null, ids), queue: ids }
     expect(chooseNext(s, { tree, cards: cardMap, order: 'random', rng: seq(0.99) })!.cardId).toBe(ids[ids.length - 1])
     expect(chooseNext(s, { tree, cards: cardMap, order: 'random', rng: seq(0) })!.cardId).toBe(ids[0])
   })
@@ -48,10 +48,19 @@ describe('chooseNext', () => {
   })
 
   it('in random order never follows', () => {
-    const s = createSession('f', 'review', null, [cardAt(['e4', 'c5']), cardAt(['e4', 'e5', 'Nf3', 'Nc6'])])
+    const s = createSession('f', 'drill', null, [cardAt(['e4', 'c5']), cardAt(['e4', 'e5', 'Nf3', 'Nc6'])])
     const after = nodeAt(tree, ['e4', 'e5', 'Nf3'])
     const next = chooseNext(s, { tree, cards: cardMap, order: 'random' }, after)!
     expect(next.followed).toBe(false)
+  })
+
+  it('plays whole lines in Review whatever the order setting', () => {
+    const s = createSession('f', 'review', null, ids)
+    for (const r of [0, 0.5, 0.99]) {
+      expect(chooseNext(s, { tree, cards: cardMap, order: 'random', rng: seq(r) })!.cardId).toBe(cardAt([]))
+    }
+    const after = nodeAt(tree, ['e4'])
+    expect(chooseNext({ ...s, queue: ids.slice(1) }, { tree, cards: cardMap, order: 'random' }, after)!.followed).toBe(true)
   })
 
   it('returns null when nothing is left', () => {

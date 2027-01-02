@@ -42,13 +42,15 @@ export async function startTraining(
     return { ok: false, reason: 'There are no positions to train here yet. Add some moves for your side first.' }
   }
   let queue: string[]
+  let pathNodes: string[] | undefined
   if (mode === 'review') {
-    queue = (await reviewQueue(fileId, cards, newPerDay)).queue
+    ;({ queue, pathNodes } = await reviewQueue(fileId, file.tree, cards, newPerDay))
     if (queue.length === 0) return { ok: false, reason: 'Nothing is due for review right now. Try Drill instead.' }
   } else {
     queue = cards.map((c) => c.cardId)
   }
   let session = createSession(fileId, mode, scopeNodeId, queue)
+  if (pathNodes) session.pathNodes = pathNodes
   if (nextFiles.length) session.nextFiles = nextFiles
   if (finished) session = carryMarks(finished, session)
   await saveActiveSession(session)
@@ -90,9 +92,9 @@ export async function startRedo(finished: TrainingSession, what: 'mistakes' | 'a
   return { ok: true, session }
 }
 
-/** How many positions Review would ask now in a file (due + new within today's limit). */
+/** How many positions Review would ask now in a file (the lines due, and new ones within today's limit). */
 export async function reviewCount(fileId: string, newPerDay: number): Promise<number> {
   const file = await getFile(fileId)
   if (!file) return 0
-  return (await reviewQueue(fileId, deriveCards(fileId, file.tree, file.color), newPerDay)).queue.length
+  return (await reviewQueue(fileId, file.tree, deriveCards(fileId, file.tree, file.color), newPerDay)).queue.length
 }

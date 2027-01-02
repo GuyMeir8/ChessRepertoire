@@ -143,7 +143,7 @@ export default function TrainingScreen({ onExit, onOpenPosition, onRestart }: Pr
       // the editor and the list is still there afterwards.
       if (!s.finished) await persist({ ...s, finished: true })
       const all = deriveCards(f.fileId, f.tree, f.color)
-      setNextDue(await dueSoon(f.fileId, all, 24 * 60 * 60 * 1000))
+      setNextDue(await dueSoon(f.fileId, f.tree, all, 24 * 60 * 60 * 1000))
       setFeedback(null)
       setShapes([])
       setPhase('summary')

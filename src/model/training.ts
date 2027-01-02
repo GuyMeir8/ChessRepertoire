@@ -65,6 +65,11 @@ export interface TrainingSession {
    * asked again because they were marked. Their schedule is left alone.
    */
   ungraded?: string[]
+  /**
+   * Review: the nodes of the lines it chose. A position that several move
+   * orders reach is asked on these lines, not on one that was not chosen.
+   */
+  pathNodes?: string[]
   /** "Review all": repertoires still to review after this one, in order. */
   nextFiles?: string[]
 }
@@ -137,10 +142,12 @@ interface NextContext {
 function chooseOnRandomPath(session: TrainingSession, ctx: NextContext, rng: Rng, fromNodeId?: string): NextCard | null {
   // Queued cards per node: questions first, then the move card.
   const cardsAt = new Map<string, string[]>()
+  const chosen = session.pathNodes && new Set(session.pathNodes)
   for (const id of session.queue) {
     const card = ctx.cards.get(id)
     if (!card) continue
-    for (const nodeId of card.nodeIds) {
+    const onChosen = chosen ? card.nodeIds.filter((n) => chosen.has(n)) : []
+    for (const nodeId of onChosen.length ? onChosen : card.nodeIds) {
       const here = cardsAt.get(nodeId) ?? []
       cardsAt.set(nodeId, card.kind === 'question' ? [id, ...here] : [...here, id])
     }
@@ -169,7 +176,8 @@ export function chooseNext(session: TrainingSession, ctx: NextContext, afterNode
   const queued = new Set(session.queue)
   const scope = session.scopeNodeId ? new Set(subtreeIds(ctx.tree, session.scopeNodeId)) : null
 
-  if (ctx.order === 'mixed') {
+  // Review always plays whole lines; the setting is for Drill.
+  if (ctx.order === 'mixed' || session.mode === 'review') {
     // Finish the path on the board, then start another one.
     return (afterNodeId !== undefined ? chooseOnRandomPath(session, ctx, rng, afterNodeId) : null) ?? chooseOnRandomPath(session, ctx, rng)
   }

@@ -106,7 +106,7 @@ export default function SettingsScreen({ onBack }: Props) {
       </section>
 
       <section className="setting">
-        <h2>After each answer</h2>
+        <h2>Order in Drill</h2>
         <div className="segmented">
           {ORDER_OPTIONS.map((o) => (
             <button key={o.value} className={settings.order === o.value ? 'selected' : ''} onClick={() => update({ order: o.value })}>
@@ -114,13 +114,13 @@ export default function SettingsScreen({ onBack }: Props) {
             </button>
           ))}
         </div>
-        <p className="hint small">{ORDER_OPTIONS.find((o) => o.value === settings.order)?.help}</p>
+        <p className="hint small">{ORDER_OPTIONS.find((o) => o.value === settings.order)?.help} Review always plays whole lines.</p>
       </section>
 
       <section className="setting">
         <h2>New positions per day</h2>
         <p className="hint small">
-          How many never-reviewed positions Review introduces per repertoire each day. Drill is not limited.
+          How many never-reviewed positions Review introduces per repertoire each day. They come as whole lines, and a line is never cut off, so it can be a few more. Drill is not limited.
         </p>
         <input
           type="number"

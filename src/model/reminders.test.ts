@@ -30,9 +30,9 @@ describe('planReminders', () => {
     const now = new Date('2026-12-07T21:00').getTime()
     const id = await createFromTree('Ruy', 'white', treeFrom(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5']))
     const plan = await planReminders('08:00', 2, now)
-    // 3 new positions, at most 2 a day: every day reminds about 2.
+    // One new line of 3 positions; the limit of 2 a day does not cut it off.
     expect(plan).toHaveLength(7)
-    expect(plan[0]).toMatchObject({ title: '2 positions to review', body: 'Ruy: 2' })
+    expect(plan[0]).toMatchObject({ title: '3 positions to review', body: 'Ruy: 3' })
 
     // Learn all three today; nothing is new any more and nothing is due tomorrow.
     const file = (await db.repertoires.get(id))!

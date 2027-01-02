@@ -68,7 +68,7 @@ export default function StartTrainingDialog({ fileId, scopeNodeId, scopeLabel, i
         </div>
         <span className="hint small">
           {mode === 'review'
-            ? 'Positions that are due, scheduled by spaced repetition.'
+            ? 'Whole lines whose last position is due, played from the first move. A mistake on the way brings its line back too.'
             : 'Every position once, in random order; you can redo your mistakes at the end. Does not change your review schedule.'}
         </span>
       </div>
